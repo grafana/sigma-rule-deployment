@@ -7,6 +7,7 @@ import { buildChangedFilesList } from '../lib/comment-body.js';
 
 const cases = [
   ['ordinary.json', 'ordinary.json'],
+  ['example rule.json', 'example%20rule.json'],
   ['file#2.json', 'file%232.json'],
   ['file?2.json', 'file%3F2.json'],
 ];
