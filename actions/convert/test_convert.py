@@ -1344,6 +1344,30 @@ def test_convert_rules_deletes_conversion_for_deleted_rule(temp_workspace, mock_
     assert not conversion_file.exists()
 
 
+@pytest.mark.parametrize("conversion_input", ["rules/**/*.yml", ["rules/**/*.yml"]])
+def test_convert_rules_deletes_root_rule_with_recursive_input(
+    temp_workspace, mock_config, conversion_input
+):
+    mock_config["configurations"][0]["conversion"]["input"] = conversion_input
+    surviving_rule = temp_workspace / "rules" / "test.yml"
+    nested_dir = surviving_rule.parent / "nested"
+    nested_dir.mkdir()
+    surviving_rule.rename(nested_dir / surviving_rule.name)
+
+    conversion_dir = temp_workspace / "conversions"
+    conversion_dir.mkdir()
+    stale_output = conversion_dir / "test_conversion_removed.json"
+    stale_output.write_text("{}")
+
+    convert_rules(
+        config=mock_config,
+        path_prefix=temp_workspace,
+        deleted_files="rules/removed.yml",
+    )
+
+    assert not stale_output.exists()
+
+
 def test_filter_rule_fields():
     """Test that the filter_rule_fields function filters the rule fields correctly."""
     rule_dicts = [
