@@ -54,6 +54,14 @@ func (qt *QueryTester) validateTokens() error {
 	return nil
 }
 
+func resolveQueryInstances(cfg model.NamedConfigBlock, defaults model.ConfigBlock) (model.GrafanaInstances, error) {
+	grafanaInstances := cfg.Deployment.GrafanaInstance.WithDefault(defaults.Deployment.GrafanaInstance)
+	if len(grafanaInstances) == 0 {
+		return nil, fmt.Errorf("configuration %q has no Grafana instance to test queries against: set grafana_instance in defaults.deployment or in the configuration's deployment block", cfg.Name)
+	}
+	return grafanaInstances, nil
+}
+
 // Run executes query testing for all test files
 func (qt *QueryTester) Run() error {
 	if err := qt.validateTokens(); err != nil {
@@ -108,6 +116,10 @@ func (qt *QueryTester) Run() error {
 		if len(queries) == 0 {
 			fmt.Printf("No queries found in conversion object for file %s\n", inputFile)
 			continue
+		}
+
+		if _, err := resolveQueryInstances(cfg, qt.config.Defaults); err != nil {
+			return err
 		}
 
 		// Convert queries slice to map with refIDs
@@ -199,9 +211,9 @@ func (qt *QueryTester) TestQueries(queries map[string]string, cfg model.NamedCon
 	customModel := shared.GetConfigValue(cfg.Integration.QueryModel, defaults.Integration.QueryModel, "")
 	from := shared.GetConfigValue(cfg.Integration.From, defaults.Integration.From, "now-1h")
 	to := shared.GetConfigValue(cfg.Integration.To, defaults.Integration.To, "now")
-	grafanaInstances := cfg.Deployment.GrafanaInstance.WithDefault(defaults.Deployment.GrafanaInstance)
-	if len(grafanaInstances) == 0 {
-		return nil, fmt.Errorf("configuration %q has no Grafana instance to test queries against: set grafana_instance in defaults.deployment or in the configuration's deployment block", cfg.Name)
+	grafanaInstances, err := resolveQueryInstances(cfg, defaults)
+	if err != nil {
+		return nil, err
 	}
 	tokens, err := shared.ParseGrafanaTokens(os.Getenv("INTEGRATOR_GRAFANA_SA_TOKEN"))
 	if err != nil {
