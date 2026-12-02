@@ -178,6 +178,14 @@ function resolveFromBase({ baseBranch, actionsUsername, cwd }) {
 }
 
 /**
+ * The repository checkout to run git in. The action runs this script from its own directory,
+ * so the caller's workspace has to come from GITHUB_WORKSPACE.
+ */
+function getWorkspaceDir() {
+  return process.env.GITHUB_WORKSPACE || process.cwd();
+}
+
+/**
  * Look up the PR's base branch name. On issue_comment events the workflow context has none.
  */
 async function getBaseBranch(octokit, context, prNumber) {
@@ -244,7 +252,11 @@ async function main() {
     let results;
     if (inputs.fromBase) {
       const baseBranch = inputs.baseBranch || await getBaseBranch(octokit, context, prNumber);
-      results = resolveFromBase({ baseBranch, actionsUsername: inputs.actionsUsername });
+      results = resolveFromBase({
+        baseBranch,
+        actionsUsername: inputs.actionsUsername,
+        cwd: getWorkspaceDir()
+      });
     } else {
       results = await identifyCommits(octokit, context, prNumber, inputs.actionsUsername);
     }
@@ -280,5 +292,5 @@ if (isMainModule) {
   main();
 }
 
-export { main, identifyCommits, resolveFromBase, getBaseBranch, getInputs, getContext, setOutputs };
+export { main, identifyCommits, resolveFromBase, getBaseBranch, getWorkspaceDir, getInputs, getContext, setOutputs };
 

@@ -102,6 +102,27 @@ test('resolveFromBase - throws when no base branch is given', () => {
   );
 });
 
+test('getWorkspaceDir - uses GITHUB_WORKSPACE, because the script runs from the action directory', () => {
+  const original = process.env.GITHUB_WORKSPACE;
+  process.env.GITHUB_WORKSPACE = '/github/workspace';
+  try {
+    assert.strictEqual(identifyModule.getWorkspaceDir(), '/github/workspace');
+  } finally {
+    if (original === undefined) delete process.env.GITHUB_WORKSPACE;
+    else process.env.GITHUB_WORKSPACE = original;
+  }
+});
+
+test('getWorkspaceDir - falls back to the current directory', () => {
+  const original = process.env.GITHUB_WORKSPACE;
+  delete process.env.GITHUB_WORKSPACE;
+  try {
+    assert.strictEqual(identifyModule.getWorkspaceDir(), process.cwd());
+  } finally {
+    if (original !== undefined) process.env.GITHUB_WORKSPACE = original;
+  }
+});
+
 test('identifyCommits results expose manualRef equal to previousRef in default mode', async () => {
   const octokit = {
     paginate: async () => [
