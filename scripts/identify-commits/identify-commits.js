@@ -16,6 +16,7 @@
  *   --pr-number, --actions-username, --token
  */
 
+import { execFileSync } from 'node:child_process';
 import * as core from '@actions/core';
 import * as github from '@actions/github';
 
@@ -32,6 +33,8 @@ function getInputs() {
       pullRequestNumber: core.getInput('pull_request_number') || process.env.PULL_REQUEST_NUMBER || github.context.issue?.number,
       actionsUsername: core.getInput('actions_username') || process.env.ACTIONS_USERNAME || 'github-actions[bot]',
       githubToken: core.getInput('github_token') || process.env.GITHUB_TOKEN,
+      fromBase: (process.env.CHANGED_FILES_FROM_BASE || 'false') === 'true',
+      baseBranch: process.env.BASE_BRANCH || '',
     };
   } else {
     // Parse CLI arguments for local testing
@@ -51,6 +54,8 @@ function getInputs() {
       pullRequestNumber: inputs.pull_request_number || process.env.PULL_REQUEST_NUMBER,
       actionsUsername: inputs.actions_username || process.env.ACTIONS_USERNAME || 'github-actions[bot]',
       githubToken: inputs.github_token || process.env.GITHUB_TOKEN,
+      fromBase: (inputs.from_base || process.env.CHANGED_FILES_FROM_BASE || 'false') === 'true',
+      baseBranch: inputs.base_branch || process.env.BASE_BRANCH || '',
     };
   }
 }
@@ -121,8 +126,67 @@ async function identifyCommits(octokit, context, prNumber, actionsUsername) {
     previousCommit,
     firstCommit,
     lastCommit,
-    previousRef
+    previousRef,
+    // Human edits are detected against the last automation commit.
+    manualRef: previousRef
   };
+}
+
+/**
+ * Resolve refs from the PR's merge-base with its base branch, using local git only.
+ *
+ * previous-ref and base-commit are both the merge-base, so every run diffs the whole PR.
+ * manual-ref stays the last automation commit (or the merge-base if there is none) so
+ * files the automation generated are not mistaken for human edits.
+ */
+function resolveFromBase({ baseBranch, actionsUsername, cwd }) {
+  if (!baseBranch) {
+    throw new Error('A base branch is required when changed_files_from_base is true');
+  }
+
+  const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+
+  let mergeBase;
+  try {
+    mergeBase = git('merge-base', `origin/${baseBranch}`, 'HEAD');
+  } catch (error) {
+    throw new Error(
+      `Could not compute the merge-base of origin/${baseBranch} and HEAD. ` +
+      `Check that the checkout fetched the base branch (fetch-depth: 0). ${error.message}`
+    );
+  }
+
+  // Newest first. Compare author names exactly: the default name contains regex characters.
+  const log = git('log', '--format=%H%x09%an', `${mergeBase}..HEAD`);
+  let lastCommit = '';
+  for (const line of log.split('\n')) {
+    const [sha, author] = line.split('\t');
+    if (sha && author === actionsUsername) {
+      lastCommit = sha;
+      break;
+    }
+  }
+
+  return {
+    baseCommit: mergeBase,
+    previousCommit: mergeBase,
+    firstCommit: '',
+    lastCommit,
+    previousRef: mergeBase,
+    manualRef: lastCommit || mergeBase
+  };
+}
+
+/**
+ * Look up the PR's base branch name. On issue_comment events the workflow context has none.
+ */
+async function getBaseBranch(octokit, context, prNumber) {
+  const { data } = await octokit.rest.pulls.get({
+    owner: context.repo.owner,
+    repo: context.repo.repo,
+    pull_number: prNumber
+  });
+  return data.base.ref;
 }
 
 /**
@@ -134,7 +198,8 @@ function setOutputs(results) {
     'previous-commit': results.previousCommit,
     'first-commit': results.firstCommit,
     'last-commit': results.lastCommit,
-    'previous-ref': results.previousRef
+    'previous-ref': results.previousRef,
+    'manual-ref': results.manualRef
   };
 
   if (process.env.GITHUB_ACTIONS) {
@@ -174,13 +239,15 @@ async function main() {
     // Initialize GitHub client
     const octokit = github.getOctokit(inputs.githubToken);
 
-    // Identify commits
-    const results = await identifyCommits(
-      octokit,
-      context,
-      parseInt(inputs.pullRequestNumber, 10),
-      inputs.actionsUsername
-    );
+    const prNumber = parseInt(inputs.pullRequestNumber, 10);
+
+    let results;
+    if (inputs.fromBase) {
+      const baseBranch = inputs.baseBranch || await getBaseBranch(octokit, context, prNumber);
+      results = resolveFromBase({ baseBranch, actionsUsername: inputs.actionsUsername });
+    } else {
+      results = await identifyCommits(octokit, context, prNumber, inputs.actionsUsername);
+    }
 
     // Log results
     console.log(`Base commit or base ref: ${results.baseCommit}`);
@@ -188,6 +255,7 @@ async function main() {
     console.log(`PR First Commit: ${results.firstCommit}`);
     console.log(`PR Last Commit by automation: ${results.lastCommit}`);
     console.log(`PR Previous Ref: ${results.previousRef}`);
+    console.log(`PR Manual Ref: ${results.manualRef}`);
 
     // Set outputs
     setOutputs(results);
@@ -212,5 +280,5 @@ if (isMainModule) {
   main();
 }
 
-export { main, identifyCommits, getInputs, getContext, setOutputs };
+export { main, identifyCommits, resolveFromBase, getBaseBranch, getInputs, getContext, setOutputs };
 

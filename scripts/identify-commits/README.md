@@ -43,6 +43,8 @@ node identify-commits.js
 | `ACTIONS_USERNAME` | Username to identify automation commits | No | `github-actions[bot]` |
 | `GITHUB_TOKEN` | GitHub token for API access | Yes | - |
 | `GITHUB_REPOSITORY` | Repository in format `owner/repo` | Yes (for local) | Auto in GitHub Actions |
+| `CHANGED_FILES_FROM_BASE` | `true` resolves refs from the merge-base with the base branch using local git, instead of the commits API | No | `false` |
+| `BASE_BRANCH` | Base branch name for `CHANGED_FILES_FROM_BASE`. Looked up through the API when empty (`issue_comment` events) | No | - |
 
 *Required when running locally, automatically available in GitHub Actions context
 
@@ -56,7 +58,8 @@ The script outputs the following values to `$GITHUB_OUTPUT` (GitHub Actions) or 
 | `previous-commit` | Last commit before automation commits, or base if none |
 | `first-commit` | First commit in the PR |
 | `last-commit` | Last commit authored by automation user (empty if none) |
-| `previous-ref` | Either `last-commit` or `previous-commit` (used for git diff) |
+| `previous-ref` | Either `last-commit` or `previous-commit` (used for git diff). The merge-base when `CHANGED_FILES_FROM_BASE` is `true` |
+| `manual-ref` | Ref to detect human edits against: same as `previous-ref`, except when `CHANGED_FILES_FROM_BASE` is `true`, where it is the last automation commit (or the merge-base if none) |
 
 ## How It Works
 
