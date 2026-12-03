@@ -38,7 +38,7 @@ on:
         type: string
         default: "github-actions[bot]"
       changed_files_from_base:
-        description: "Whether to use the changed files from the base branch"
+        description: "Diff against the PR's merge-base with its base branch on every run, instead of since the last automation commit"
         required: false
         type: boolean
         default: false
