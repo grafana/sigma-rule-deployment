@@ -58,6 +58,22 @@ test('buildErrorsTableAndAnnotate - links to the rule file at the head ref', () 
   ));
 });
 
+test('buildErrorsTableAndAnnotate - encodes the rule path in the error row', () => {
+  const conversionErrors = [
+    {
+      conversion_name: 'github_audit',
+      input_file: 'rules/cloud/example rule #2?.yml',
+      output: 'boom',
+    }
+  ];
+
+  const result = commentModule.buildErrorsTableAndAnnotate(conversionErrors, REPO_URL, HEAD_REF);
+
+  assert(result.includes(
+    '| github_audit | [example rule #2?.yml](https://github.com/grafana/sigma-internal/blob/my-branch/rules/cloud/example%20rule%20%232%3F.yml) | boom |'
+  ));
+});
+
 test('buildErrorsTableAndAnnotate - renders dash when input_file is missing', () => {
   const conversionErrors = [
     { conversion_name: 'github_audit', output: 'boom' }
