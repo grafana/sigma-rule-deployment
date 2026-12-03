@@ -86,7 +86,6 @@ runs:
       env:
         PULL_REQUEST_NUMBER: ${{ github.event.number || github.event.issue.number }}
         CHANGED_FILES_FROM_BASE: ${{ inputs.changed_files_from_base }}
-        BASE_BRANCH: ${{ github.base_ref }}
         ACTIONS_USERNAME: ${{ inputs.actions_username }}
         GITHUB_TOKEN: ${{ github.token }}
         GITHUB_REPOSITORY: ${{ github.repository }}
@@ -106,21 +105,21 @@ runs:
         DEPLOYMENT_PATH: ${{ steps.config-paths.outputs.deployment_path }}
         PREVIOUS_REF: ${{ steps.commits.outputs.previous-ref }}
         BASE_REF: ${{ steps.commits.outputs.base-commit }}
-        MANUAL_REF: ${{ steps.commits.outputs.manual-ref }}
+        DIFF_REF: ${{ inputs.changed_files_from_base == 'true' && steps.commits.outputs.base-commit || steps.commits.outputs.previous-ref }}
       run: |
         # An empty ref makes git diff compare the working tree to the index and silently report no changes.
-        if [ -z "$PREVIOUS_REF" ] || [ -z "$BASE_REF" ] || [ -z "$MANUAL_REF" ]; then
-          echo "::error::Could not determine the commits to diff against (previous-ref='$PREVIOUS_REF', base-commit='$BASE_REF', manual-ref='$MANUAL_REF')."
+        if [ -z "$PREVIOUS_REF" ] || [ -z "$BASE_REF" ] || [ -z "$DIFF_REF" ]; then
+          echo "::error::Could not determine the commits to diff against (previous-ref='$PREVIOUS_REF', base-commit='$BASE_REF', diff-ref='$DIFF_REF')."
           exit 1
         fi
         git fetch origin
         echo "Using CONVERSION_PATH: $CONVERSION_PATH"
-        CHANGED_FILES=$(git diff "$PREVIOUS_REF" --name-only --diff-filter=ACMR -- "$CONVERSION_PATH")
-        DELETED_FILES=$(git diff "$PREVIOUS_REF" --name-only --diff-filter=D -- "$CONVERSION_PATH")
+        CHANGED_FILES=$(git diff "$DIFF_REF" --name-only --diff-filter=ACMR -- "$CONVERSION_PATH")
+        DELETED_FILES=$(git diff "$DIFF_REF" --name-only --diff-filter=D -- "$CONVERSION_PATH")
         TEST_FILES=$(git diff "$BASE_REF" --name-only --diff-filter=ACMR -- "$CONVERSION_PATH")
         # Deployment files a human changed since the last automation commit, so the
         # integrator can backfill their missing manual annotation and preserve the edits.
-        MANUAL_FILES=$(git diff "$MANUAL_REF" --name-only --diff-filter=ACMR -- "$DEPLOYMENT_PATH")
+        MANUAL_FILES=$(git diff "$PREVIOUS_REF" --name-only --diff-filter=ACMR -- "$DEPLOYMENT_PATH")
         echo all_changed_files=${CHANGED_FILES//\\n/} >> "$GITHUB_OUTPUT"
         echo deleted_files=${DELETED_FILES//\\n/} >> "$GITHUB_OUTPUT"
         echo test_files=${TEST_FILES//\\n/} >> "$GITHUB_OUTPUT"

@@ -32,8 +32,7 @@ test('setOutputs - non-GitHub Actions mode (stdout)', () => {
     previousCommit: 'def456',
     firstCommit: 'ghi789',
     lastCommit: 'jkl012',
-    previousRef: 'jkl012',
-    manualRef: 'mno345'
+    previousRef: 'jkl012'
   };
 
   // Capture console.log output
@@ -46,8 +45,7 @@ test('setOutputs - non-GitHub Actions mode (stdout)', () => {
   identifyModule.setOutputs(results);
 
   // Verify outputs were written to stdout
-  assert.strictEqual(logCalls.length, 6);
-  assert(logCalls.some(line => line === 'manual-ref=mno345'));
+  assert.strictEqual(logCalls.length, 5);
   assert(logCalls.some(line => line === 'base-commit=abc123'));
   assert(logCalls.some(line => line === 'previous-commit=def456'));
   assert(logCalls.some(line => line === 'first-commit=ghi789'));
@@ -67,8 +65,7 @@ test('setOutputs - handles empty values', () => {
     previousCommit: '',
     firstCommit: '',
     lastCommit: '',
-    previousRef: '',
-    manualRef: ''
+    previousRef: ''
   };
 
   const originalLog = console.log;
@@ -80,7 +77,7 @@ test('setOutputs - handles empty values', () => {
   identifyModule.setOutputs(results);
 
   // Verify empty values are still output
-  assert.strictEqual(logCalls.length, 6);
+  assert.strictEqual(logCalls.length, 5);
   assert(logCalls.some(line => line === 'base-commit='));
   assert(logCalls.some(line => line === 'last-commit='));
 
