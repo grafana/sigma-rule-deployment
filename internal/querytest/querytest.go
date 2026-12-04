@@ -118,6 +118,7 @@ func (qt *QueryTester) Run() error {
 			continue
 		}
 
+		// Check instances only for conversions with queries in this run.
 		if _, err := resolveQueryInstances(cfg, qt.config.Defaults); err != nil {
 			return err
 		}
