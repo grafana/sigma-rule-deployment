@@ -123,7 +123,8 @@ jobs:
 - Use this action in pull request workflows to validate alert rule generation.
 - Include query testing in your integration workflow for early error detection.
 - Consider using dedicated Grafana Service Accounts for testing with minimal required permissions.
-- Query testing errors are reported without failing the integration. To make them fail it, set `continue_on_query_testing_errors: false` in the configuration file, in `defaults.integration` or in a configuration.
+- Errors from running queries are reported without failing the integration by default. To make those errors fail the integration, set `continue_on_query_testing_errors: false` in `defaults.integration` or in a configuration's `integration` block.
+- When query testing is enabled and a conversion contains queries, the integration fails if there is no effective `grafana_instance`, even with `continue_on_query_testing_errors: true`. Set `grafana_instance` in the configuration's `deployment` block or in `defaults.deployment`.
 
 ## Notes
 
