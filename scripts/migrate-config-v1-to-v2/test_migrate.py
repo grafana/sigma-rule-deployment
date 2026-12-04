@@ -105,6 +105,25 @@ def test_conversion_defaults_split():
     assert "data_source" not in conv
 
 
+@pytest.mark.parametrize(
+    "defaults, overrides, expected",
+    [
+        ({"skip_unsupported": False}, {"fail_unsupported": True}, "fail"),
+        ({"skip_unsupported": False}, {"skip_unsupported": True, "fail_unsupported": True}, "skip"),
+        ({"fail_unsupported": True}, {}, "skip"),
+    ],
+)
+def test_migrate_effective_unsupported_mode(defaults, overrides, expected):
+    v1 = {
+        "conversion_defaults": defaults,
+        "conversions": [{"name": "a", "input": "rules/*", **overrides}],
+    }
+    v2 = migrate(v1)
+    conversion_defaults = v2.get("defaults", {}).get("conversion", {})
+    conversion = v2["configurations"][0]["conversion"]
+    assert conversion.get("unsupported", conversion_defaults.get("unsupported", "skip")) == expected
+
+
 def test_integration_defaults_merged():
     result = migrate(_V1_FULL)
     intg = result["defaults"]["integration"]
