@@ -48,7 +48,7 @@ on:
         type: string
         default: ""
       vault_instance:
-        description: "Which Grafana internal Vault instance to read the token from (`dev` or `ops`)"
+        description: "The Vault instance to use (`dev` or `ops`)"
         required: false
         type: string
         default: "ops"
