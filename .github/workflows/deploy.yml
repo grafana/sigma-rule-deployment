@@ -18,7 +18,7 @@ on:
         type: string
         default: ""
       vault_instance:
-        description: "The Vault instance to use (`dev` or `ops`)"
+        description: "The Vault instance to use"
         required: false
         type: string
         default: "ops"
