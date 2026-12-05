@@ -16,7 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/grafana/sigma-rule-deployment/internal/model"
 	"github.com/grafana/sigma-rule-deployment/shared"
-	"github.com/spaolacci/murmur3"
+	"github.com/twmb/murmur3"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
 )
