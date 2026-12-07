@@ -45,6 +45,5 @@ Commands and tooling are in `CONTRIBUTING.md`, "Running the tests". CI is the so
 
 - The `Makefile` targets assume a sibling checkout of a rule repository, and `test-convert` passes `config/sigma-convert.example.yml`, which is not in `config/`. Use the commands in `CONTRIBUTING.md` instead of `make test` and `make test-convert`.
 - CI runs `go test` only for `./internal/integrate/...`, `./internal/deploy/...` and `./internal/querytest/...` (`.github/workflows/unit-test.yml:98,125,152`). The tests in `shared/` run in no workflow, so run `go test ./shared/...` yourself when you change that package.
-- The layout table in `CONTRIBUTING.md` omits `scripts/parse-sigma-comment`, `scripts/mask-grafana-tokens` and `scripts/migrate-config-v1-to-v2`.
 
 Each of these is a separate fix, not part of a docs change.
