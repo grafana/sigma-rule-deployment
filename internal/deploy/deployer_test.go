@@ -572,8 +572,6 @@ func TestLoadConfig(t *testing.T) {
 	defer os.Unsetenv("DEPLOYER_GRAFANA_SA_TOKEN")
 	os.Setenv("ADDED_FILES", "deployments/alert_rule_conversion_test_file_1_abcd123.json deployments/alert_rule_conversion_test_file_2_def3456789.json")
 	defer os.Unsetenv("ADDED_FILES")
-	os.Setenv("COPIED_FILES", "deployments/alert_rule_conversion_test_file_3_ghij123.json deployments/alert_rule_conversion_test_file_4_klmn123.json")
-	defer os.Unsetenv("COPIED_FILES")
 	os.Setenv("DELETED_FILES", "deployments/alert_rule_conversion_test_file_5_opqr123.json deployments/alert_rule_conversion_test_file_6_stuv123.json")
 	defer os.Unsetenv("DELETED_FILES")
 	os.Setenv("MODIFIED_FILES", "deployments/alert_rule_conversion_test_file_7_wxyz123.json deployments/alert_rule_conversion_test_file_8_123456789.json")
@@ -604,8 +602,6 @@ func TestLoadConfig(t *testing.T) {
 	assert.Equal(t, []string{
 		"deployments/alert_rule_conversion_test_file_1_abcd123.json",
 		"deployments/alert_rule_conversion_test_file_2_def3456789.json",
-		"deployments/alert_rule_conversion_test_file_3_ghij123.json",
-		"deployments/alert_rule_conversion_test_file_4_klmn123.json",
 	}, d.config.alertsToAdd)
 	assert.Equal(t, []string{
 		"deployments/alert_rule_conversion_test_file_5_opqr123.json",
@@ -1693,7 +1689,6 @@ func TestDeployRecordsTheInstanceOfEachAlert(t *testing.T) {
 	t.Setenv("ADDED_FILES", writeAlert("alert_rule_conv_x_rule_ux1.json", "ux1", "Created on X"))
 	t.Setenv("MODIFIED_FILES", writeAlert("alert_rule_conv_y_rule_uy1.json", "uy1", "Updated on Y"))
 	t.Setenv("DELETED_FILES", filepath.Join(tmpDir, "alert_rule_conv_y_rule_uy2.json"))
-	t.Setenv("COPIED_FILES", "")
 
 	writeTestDeployerConfig(t, "version: 2\nfolders:\n  deployment_path: \""+tmpDir+"\"\n"+
 		"defaults:\n  integration:\n    folder_id: f\n    org_id: 1\n    rule_group: g\n    time_window: 5m\n"+
@@ -1759,7 +1754,6 @@ func TestDeployUsesTheTokenOfEachInstance(t *testing.T) {
 	t.Setenv("ADDED_FILES", writeAlert("alert_rule_conv_x_rule_ux1.json", "ux1")+" "+writeAlert("alert_rule_conv_y_rule_uy1.json", "uy1"))
 	t.Setenv("MODIFIED_FILES", writeAlert("alert_rule_conv_x_rule_ux2.json", "ux2")+" "+writeAlert("alert_rule_conv_y_rule_uy2.json", "uy2"))
 	t.Setenv("DELETED_FILES", filepath.Join(tmpDir, "alert_rule_conv_x_rule_ux3.json")+" "+filepath.Join(tmpDir, "alert_rule_conv_y_rule_uy3.json"))
-	t.Setenv("COPIED_FILES", "")
 
 	writeTestDeployerConfig(t, "version: 2\nfolders:\n  deployment_path: \""+tmpDir+"\"\n"+
 		"defaults:\n  integration:\n    folder_id: f\n    org_id: 1\n    rule_group: g\n    time_window: 5m\n"+
@@ -1861,7 +1855,6 @@ func TestDefaultInstanceWithoutTokenIsNeverUsed(t *testing.T) {
 	t.Setenv("ADDED_FILES", strayFile)
 	t.Setenv("MODIFIED_FILES", "")
 	t.Setenv("DELETED_FILES", "")
-	t.Setenv("COPIED_FILES", "")
 
 	writeTestDeployerConfig(t, "version: 2\nfolders:\n  deployment_path: \""+tmpDir+"\"\n"+
 		"defaults:\n  integration:\n    folder_id: f\n    org_id: 1\n    time_window: 5m\n"+
@@ -2113,7 +2106,6 @@ func TestDeployRemovesAlertsOfDeletedConfiguration(t *testing.T) {
 	t.Setenv("DELETED_FILES", filepath.Join(tmpDir, "alert_rule_gone_rule_uid1.json"))
 	t.Setenv("ADDED_FILES", "")
 	t.Setenv("MODIFIED_FILES", "")
-	t.Setenv("COPIED_FILES", "")
 
 	currentConfig := "version: 2\nfolders:\n  deployment_path: \"" + tmpDir + "\"\n" +
 		"defaults:\n  integration:\n    folder_id: f\n    org_id: 1\n" +
@@ -2236,7 +2228,6 @@ func TestDeployStopsRequestingAnInstanceThatStoppedResponding(t *testing.T) {
 	t.Setenv("DELETED_FILES", strings.Join(removed, " "))
 	t.Setenv("ADDED_FILES", "")
 	t.Setenv("MODIFIED_FILES", "")
-	t.Setenv("COPIED_FILES", "")
 
 	currentConfig := "version: 2\nfolders:\n  deployment_path: \"" + tmpDir + "\"\n" +
 		"defaults:\n  integration:\n    folder_id: f\n    org_id: 1\n    time_window: 5m\n" +

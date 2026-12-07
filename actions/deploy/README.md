@@ -113,6 +113,5 @@ jobs:
 This is a composite action relying on the following external actions:
 
 - [actions/checkout v4 by GitHub](https://github.com/actions/checkout)
-- [step-security/changed-files v45 by Step Security](https://github.com/step-security/changed-files)
 - [docker/login-action v3 by Docker](https://github.com/docker/login-action)
 - [actions/github-script v7 by GitHub](https://github.com/actions/github-script)

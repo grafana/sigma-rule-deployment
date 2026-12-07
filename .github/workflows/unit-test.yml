@@ -172,6 +172,9 @@ jobs:
       - name: Run unit tests for determine-image-ref
         run: node --test scripts/determine-image-ref/test/*.test.mjs
 
+      - name: Run unit tests for detect-changed-files
+        run: node --test scripts/detect-changed-files/test/*.test.mjs
+
       - name: Install dependencies for comment-sigma-results
         run: |
           cd scripts/comment-sigma-results

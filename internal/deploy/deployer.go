@@ -679,19 +679,13 @@ func (d *Deployer) ConfigNormalMode() error {
 	addedFiles := os.Getenv("ADDED_FILES")
 	deletedFiles := os.Getenv("DELETED_FILES")
 	modifiedFiles := os.Getenv("MODIFIED_FILES")
-	copiedFiles := os.Getenv("COPIED_FILES")
 
 	addedFilesList := strings.Split(addedFiles, " ")
 	deletedFilesList := strings.Split(deletedFiles, " ")
 	modifiedFilesList := strings.Split(modifiedFiles, " ")
-	copiedFilesList := strings.Split(copiedFiles, " ")
 
 	// Add the modified files to the alert lists if they are in the right filder (alertPath)
 	for _, filePath := range addedFilesList {
-		alertsToAdd = addToAlertList(alertsToAdd, filePath, d.config.alertPath)
-	}
-	// Copied files are treated as added files
-	for _, filePath := range copiedFilesList {
 		alertsToAdd = addToAlertList(alertsToAdd, filePath, d.config.alertPath)
 	}
 	for _, filePath := range deletedFilesList {
@@ -700,7 +694,7 @@ func (d *Deployer) ConfigNormalMode() error {
 	for _, filePath := range modifiedFilesList {
 		alertsToUpdate = addToAlertList(alertsToUpdate, filePath, d.config.alertPath)
 	}
-	// Renamed files will be considered a deletion and a creation via the changed-files action configuration.
+	// Renamed files will be considered a deletion and a creation by scripts/detect-changed-files.
 	// This helps to avoid issues where we have both an alert being deleted and another one created in a single PR,
 	// as Git would typically consider this as a rename (which poses isues for our deployment logic)
 
