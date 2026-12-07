@@ -1,6 +1,7 @@
 import * as core from '@actions/core';
 import path from 'path';
 
+import { buildBlobUrl } from './blob-url.js';
 import { extractTitle } from './extract-title.js';
 
 /**
@@ -57,7 +58,9 @@ export function buildErrorsTableAndAnnotate(conversionErrors, repoUrl, headRef) 
     const title = error.conversion_name;
     const errorMessage = error.output || 'Unknown error';
     const errorCell = errorMessage.replace(/\|/g, '\\|').replace(/\r?\n/g, '<br>');
-    const linkCell = error.input_file ? `[${path.basename(error.input_file)}](${repoUrl}/blob/${headRef}/${error.input_file})` : '-';
+    const linkCell = error.input_file
+      ? `[${path.basename(error.input_file)}](${buildBlobUrl(repoUrl, headRef, error.input_file)})`
+      : '-';
     errorsTable += `| ${title} | ${linkCell} | ${errorCell} |\n`;
 
     // Set GitHub Actions error annotation for the error.

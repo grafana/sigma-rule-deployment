@@ -3,6 +3,7 @@ package querytest
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"sort"
 	"strings"
@@ -66,7 +67,7 @@ func (qt *QueryTester) Run() error {
 		conversionContent, err := shared.ReadLocalFile(inputFile)
 		if err != nil {
 			fmt.Printf("Error reading file %s: %v\n", inputFile, err)
-			if !shared.GetConfigBool(nil, qt.config.Defaults.Integration.ContinueOnError) {
+			if !shared.GetConfigBool(nil, qt.config.Defaults.Integration.ContinueOnQueryTestingErrors) {
 				return err
 			}
 			continue
@@ -76,7 +77,7 @@ func (qt *QueryTester) Run() error {
 		err = json.Unmarshal([]byte(conversionContent), &conversionObject)
 		if err != nil {
 			fmt.Printf("Error unmarshalling conversion output for file %s: %v\n", inputFile, err)
-			if !shared.GetConfigBool(nil, qt.config.Defaults.Integration.ContinueOnError) {
+			if !shared.GetConfigBool(nil, qt.config.Defaults.Integration.ContinueOnQueryTestingErrors) {
 				return fmt.Errorf("error unmarshalling conversion output: %v", err)
 			}
 			continue
@@ -100,8 +101,8 @@ func (qt *QueryTester) Run() error {
 			continue
 		}
 
-		// Per-configuration ContinueOnError overrides the default
-		continueOnError := shared.GetConfigBool(cfg.Integration.ContinueOnError, qt.config.Defaults.Integration.ContinueOnError)
+		// Per-configuration ContinueOnQueryTestingErrors overrides the default
+		continueOnQueryTestingErrors := shared.GetConfigBool(cfg.Integration.ContinueOnQueryTestingErrors, qt.config.Defaults.Integration.ContinueOnQueryTestingErrors)
 
 		queries := conversionObject.Queries
 		if len(queries) == 0 {
@@ -118,12 +119,12 @@ func (qt *QueryTester) Run() error {
 
 		// Test all queries against the datasource
 		queryResults, err := qt.TestQueries(
-			queryMap, cfg, qt.config.Defaults,
+			queryMap, cfg, qt.config.Defaults, continueOnQueryTestingErrors,
 		)
 		if err != nil {
 			fmt.Printf("Error testing queries for file %s: %v\n", inputFile, err)
 			// Return error if continue on query testing errors is not enabled
-			if !continueOnError {
+			if !continueOnQueryTestingErrors {
 				return err
 			}
 		}
@@ -186,7 +187,7 @@ func (qt *QueryTester) Run() error {
 }
 
 // TestQueries tests a map of queries against the datasource
-func (qt *QueryTester) TestQueries(queries map[string]string, cfg model.NamedConfigBlock, defaults model.ConfigBlock) ([]model.QueryTestResult, error) {
+func (qt *QueryTester) TestQueries(queries map[string]string, cfg model.NamedConfigBlock, defaults model.ConfigBlock, continueOnQueryTestingErrors bool) ([]model.QueryTestResult, error) {
 	queryResults := make([]model.QueryTestResult, 0, len(queries))
 	datasource := shared.GetConfigValue(cfg.Integration.DataSource, defaults.Integration.DataSource, "")
 	// Determine datasource type using the same logic as createAlertQuery
@@ -244,8 +245,17 @@ func (qt *QueryTester) TestQueries(queries map[string]string, cfg model.NamedCon
 				return nil, fmt.Errorf("error generating explore link: %v", err)
 			}
 
+			// A Loki metric query returns no frames when it matches nothing, and the execution time and
+			// bytes processed are only reported in a frame's metadata. Padding the query we test (but not
+			// the one in the Explore link) keeps them, without running the query a second time.
+			testQuery := query
+			paddedQuery := customModel == "" && datasourceType == shared.Loki && integrate.IsLokiMetricQuery(query)
+			if paddedQuery {
+				testQuery = integrate.PadLokiMetricQuery(query)
+			}
+
 			resp, err := integrate.TestQuery(
-				query,
+				testQuery,
 				datasource,
 				grafanaInstance,
 				instanceTokens[grafanaInstance],
@@ -256,16 +266,18 @@ func (qt *QueryTester) TestQueries(queries map[string]string, cfg model.NamedCon
 				timeout,
 			)
 			if err != nil {
-				return []model.QueryTestResult{
-					{
-						Datasource: datasource,
-						Link:       exploreLink,
-						Stats: model.Stats{
-							Fields: make(map[string]string),
-							Errors: []string{err.Error()},
-						},
+				queryResults = append(queryResults, model.QueryTestResult{
+					Datasource: datasource,
+					Link:       exploreLink,
+					Stats: model.Stats{
+						Fields: make(map[string]string),
+						Errors: []string{err.Error()},
 					},
-				}, fmt.Errorf("error testing query %s: %v", query, err)
+				})
+				if !continueOnQueryTestingErrors {
+					return queryResults, fmt.Errorf("error testing query %s: %v", query, err)
+				}
+				continue
 			}
 			// Parse the response to extract statistics
 			result := model.QueryTestResult{
@@ -280,7 +292,12 @@ func (qt *QueryTester) TestQueries(queries map[string]string, cfg model.NamedCon
 			// Parse the response to extract statistics
 			var responseData model.QueryResponse
 			if err := json.Unmarshal(resp, &responseData); err != nil {
-				return nil, fmt.Errorf("error unmarshalling query response: %v", err)
+				result.Stats.Errors = append(result.Stats.Errors, fmt.Sprintf("error unmarshalling query response: %v", err))
+				queryResults = append(queryResults, result)
+				if !continueOnQueryTestingErrors {
+					return queryResults, fmt.Errorf("error unmarshalling query response: %v", err)
+				}
+				continue
 			}
 
 			// Process errors
@@ -291,6 +308,7 @@ func (qt *QueryTester) TestQueries(queries map[string]string, cfg model.NamedCon
 			}
 
 			// Process data frames from all results
+			var frameErr error
 			for _, resultFrame := range responseData.Results {
 				for _, frame := range resultFrame.Frames {
 					if err := ProcessFrame(
@@ -298,10 +316,24 @@ func (qt *QueryTester) TestQueries(queries map[string]string, cfg model.NamedCon
 						&result,
 						showSampleValues,
 						showLogLines,
+						paddedQuery,
 					); err != nil {
-						return nil, fmt.Errorf("error processing frame: %v", err)
+						frameErr = err
+						break
 					}
 				}
+				if frameErr != nil {
+					break
+				}
+			}
+
+			if frameErr != nil {
+				result.Stats.Errors = append(result.Stats.Errors, fmt.Sprintf("error processing frame: %v", frameErr))
+				queryResults = append(queryResults, result)
+				if !continueOnQueryTestingErrors {
+					return queryResults, fmt.Errorf("error processing frame: %v", frameErr)
+				}
+				continue
 			}
 
 			queryResults = append(queryResults, result)
@@ -316,16 +348,36 @@ var (
 	executionTimeStatKey  = "Summary: exec time"
 )
 
-// ProcessFrame processes a single frame from the query response and updates the result stats
-func ProcessFrame(frame model.Frame, result *model.QueryTestResult, showSampleValues, showLogLines bool) error {
+// siByteUnits are the SI (decimal) prefixes, in steps of 1000, as Grafana displays them
+var siByteUnits = []string{"B", "kB", "MB", "GB", "TB", "PB", "EB"}
+
+// toSIBytes scales a byte count reported in Grafana's "decbytes" unit (bytes(SI)) to the largest
+// SI unit (kB, MB, ...) in which the value is at least 1, rounded to two decimal places, matching
+// how Grafana itself displays the value. Other units are returned unchanged.
+func toSIBytes(value float64, unit string) model.MetricValue {
+	if unit != "decbytes" {
+		return model.MetricValue{Value: value, Unit: unit}
+	}
+	idx := 0
+	for math.Abs(value) >= 1000 && idx < len(siByteUnits)-1 {
+		value /= 1000
+		idx++
+	}
+	if idx > 0 {
+		value = math.Round(value*100) / 100
+	}
+	return model.MetricValue{Value: value, Unit: siByteUnits[idx]}
+}
+
+// ProcessFrame processes a single frame from the query response and updates the result stats.
+// When ignoreZeroValues is set, rows whose "Value" is zero are not counted: they are the padding
+// added to a metric query so that its statistics are reported, not results.
+func ProcessFrame(frame model.Frame, result *model.QueryTestResult, showSampleValues, showLogLines, ignoreZeroValues bool) error {
 	// Get metrics from frame metadata (Stats are nested within Schema.Meta)
 	for _, stat := range frame.Schema.Meta.Stats {
 		switch {
 		case strings.Contains(stat.DisplayName, bytesProcessedStatKey):
-			result.Stats.BytesProcessed = model.MetricValue{
-				Value: stat.Value,
-				Unit:  stat.Unit,
-			}
+			result.Stats.BytesProcessed = toSIBytes(stat.Value, stat.Unit)
 		case strings.Contains(stat.DisplayName, executionTimeStatKey):
 			result.Stats.ExecutionTime = model.MetricValue{
 				Value: stat.Value,
@@ -365,7 +417,13 @@ func ProcessFrame(frame model.Frame, result *model.QueryTestResult, showSampleVa
 			numRows = len(values)
 		}
 	}
-	result.Stats.Count += numRows
+	countedRows := numRows
+	if ignoreZeroValues {
+		if valueIndex, ok := fieldIndices["Value"]; ok && valueIndex < len(frame.Data.Values) {
+			countedRows = countNonZero(frame.Data.Values[valueIndex])
+		}
+	}
+	result.Stats.Count += countedRows
 
 	// Process each row of values
 	for rowIndex := 0; rowIndex < numRows; rowIndex++ {
@@ -398,4 +456,16 @@ func ProcessFrame(frame model.Frame, result *model.QueryTestResult, showSampleVa
 		}
 	}
 	return nil
+}
+
+// countNonZero counts the values that aren't a numeric zero
+func countNonZero(values []any) int {
+	count := 0
+	for _, value := range values {
+		if number, ok := value.(float64); ok && number == 0 {
+			continue
+		}
+		count++
+	}
+	return count
 }

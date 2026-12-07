@@ -156,12 +156,6 @@ func (i *Integrator) LoadConfig() error {
 	i.prettyPrint = strings.ToLower(os.Getenv("PRETTY_PRINT")) == TRUE
 	i.allRules = strings.ToLower(os.Getenv("ALL_RULES")) == TRUE
 
-	// The action input is the workflow-level default, and so takes precedence over
-	// defaults.integration.continue_on_error; a configuration's own setting still overrides it
-	if v := os.Getenv("CONTINUE_ON_QUERY_TESTING_ERRORS"); v != "" {
-		i.config.Defaults.Integration.ContinueOnError = new(strings.ToLower(v) == TRUE)
-	}
-
 	// CONFIGURATION_FILTER restricts the run to the named configurations (space-separated),
 	// e.g. for a comment-driven run targeting a single configuration. Unknown names are
 	// rejected so a typo fails loudly instead of silently integrating nothing.
@@ -231,6 +225,10 @@ func (i *Integrator) LoadConfig() error {
 	}
 	if i.config.Defaults.Integration.To == "" {
 		i.config.Defaults.Integration.To = "now"
+	}
+	// Query testing errors are reported rather than failing the integration, unless turned off
+	if i.config.Defaults.Integration.ContinueOnQueryTestingErrors == nil {
+		i.config.Defaults.Integration.ContinueOnQueryTestingErrors = new(true)
 	}
 
 	changedFiles := strings.Split(os.Getenv("CHANGED_FILES"), " ")
@@ -735,7 +733,7 @@ func validateAlertDestinations(config model.Configuration) error {
 
 func (i *Integrator) ConvertToAlert(rule *model.ProvisionedAlertRule, queries []string, titles string, cfg model.NamedConfigBlock, conversionFile string, integrateFile string, conversionObject model.ConversionOutput) error {
 	datasource := shared.GetConfigValue(cfg.Integration.DataSource, i.config.Defaults.Integration.DataSource, "nil")
-	timewindow := shared.GetConfigValue(cfg.Integration.TimeWindow, i.config.Defaults.Integration.TimeWindow, "1m")
+	timewindow := shared.GetConfigValue(cfg.Integration.TimeWindow, i.config.Defaults.Integration.TimeWindow, "5m")
 	duration, err := shared.ParseDuration(timewindow)
 	if err != nil {
 		return fmt.Errorf("error parsing time window: %v", err)
@@ -981,7 +979,8 @@ func getRuleUID(conversionName string, conversionID uuid.UUID) string {
 
 var lokiMetricQueryPrefixes = []string{"sum", "count", "avg", "min", "max"}
 
-func isLokiMetricQuery(query string) bool {
+// IsLokiMetricQuery reports whether a LogQL query is already a metric query, rather than a log query
+func IsLokiMetricQuery(query string) bool {
 	trimmed := strings.TrimSpace(query)
 	for _, prefix := range lokiMetricQueryPrefixes {
 		if strings.HasPrefix(trimmed, prefix) {
@@ -989,6 +988,18 @@ func isLokiMetricQuery(query string) bool {
 		}
 	}
 	return false
+}
+
+// PadLokiMetricQuery makes a LogQL metric query return a series even when nothing matches it.
+//
+// Without data, Loki returns no frames at all, and the query statistics (execution time and bytes
+// processed) are only reported in a frame's metadata, so they would be lost. Padding the query with
+// a constant zero series keeps the statistics, without running the query a second time. The padded
+// series only has zero values, which the count_over_time queries generated from Sigma rules never
+// produce themselves (Loki omits steps without matches), so results can still be counted by
+// ignoring zero values. Queries that unwrap a field could legitimately return zero.
+func PadLokiMetricQuery(query string) string {
+	return "(" + query + ") or vector(0)"
 }
 
 // Grafana data source plugin type IDs that have a built-in query model.
@@ -1085,7 +1096,7 @@ func createAlertQuery(query string, refID string, datasource string, timerange m
 	customModel := shared.GetConfigValue(cfg.Integration.QueryModel, defaults.Integration.QueryModel, "")
 
 	if datasourceType == shared.Loki {
-		if !isLokiMetricQuery(query) {
+		if !IsLokiMetricQuery(query) {
 			query = fmt.Sprintf("sum(count_over_time(%s[$__auto]))", query)
 		}
 	}

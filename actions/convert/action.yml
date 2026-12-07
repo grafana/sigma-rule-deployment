@@ -28,7 +28,7 @@ inputs:
     required: false
     default: "github-actions[bot]"
   changed_files_from_base:
-    description: "Whether to use the changed files from the base branch"
+    description: "Diff against the PR's merge-base with its base branch on every run, instead of since the last automation commit"
     required: false
     default: "false"
   configurations:
@@ -53,17 +53,17 @@ runs:
         CONVERSION_PATH=$(yq -r '.folders.conversion_path' "${CONFIG_PATH}")
         echo "conversion_path=${CONVERSION_PATH}" >> $GITHUB_OUTPUT
     - name: Login to GitHub Container Registry
-      uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
       with:
         registry: ghcr.io
         username: ${{ github.actor }}
         password: ${{ github.token }}
     - name: Identify relevant commits
-      if: ${{ inputs.changed_files_from_base == 'false' }}
       id: commits
       shell: bash
       env:
         PULL_REQUEST_NUMBER: ${{ github.event.number || github.event.issue.number }}
+        CHANGED_FILES_FROM_BASE: ${{ inputs.changed_files_from_base }}
         ACTIONS_USERNAME: ${{ inputs.actions_username }}
         GITHUB_TOKEN: ${{ github.token }}
         GITHUB_REPOSITORY: ${{ github.repository }}
@@ -81,17 +81,24 @@ runs:
       shell: bash
       env:
         PREVIOUS_REF: ${{ steps.commits.outputs.previous-ref }}
+        DIFF_REF: ${{ inputs.changed_files_from_base == 'true' && steps.commits.outputs.base-commit || steps.commits.outputs.previous-ref }}
         CONVERSION_PATH: ${{ steps.config-paths.outputs.conversion_path }}
         CONFIG_PATH: ${{ inputs.config_path }}
       run: |
+        # An empty ref makes git diff compare the working tree to the index and silently report no changes.
+        if [ -z "${PREVIOUS_REF}" ] || [ -z "${DIFF_REF}" ]; then
+          echo "::error::Could not determine the commits to diff against (previous-ref='${PREVIOUS_REF}', diff-ref='${DIFF_REF}')."
+          exit 1
+        fi
+
         # Diff Commands are constructed in conversion to discover the change for the **inputs** into the conversion process. This means that changes to the configuration or rules will
         # be registered as changed files, **but** changes to the output file will not register a change and will cause the conversion to pass but not run.
 
         # v2 config: inputs are set per configuration, pipelines can be set in defaults and per configuration
         PATHSPECS=$(yq -r "[(.configurations[].conversion.input, .defaults.conversion.pipelines, .configurations[].conversion.pipelines) | select(. != null)] | flatten | unique | [\"':(glob)\" + .[] + \"'\"] | join(\" \")" "${CONFIG_PATH}")
 
-        ACMR_DIFF_COMMAND="git diff ${PREVIOUS_REF} --name-only --diff-filter=ACMR -- '${CONFIG_PATH}' ${PATHSPECS}"
-        D_DIFF_COMMAND="git diff ${PREVIOUS_REF} --name-only --diff-filter=D -- '${CONFIG_PATH}' ${PATHSPECS}"
+        ACMR_DIFF_COMMAND="git diff ${DIFF_REF} --name-only --diff-filter=ACMR -- '${CONFIG_PATH}' ${PATHSPECS}"
+        D_DIFF_COMMAND="git diff ${DIFF_REF} --name-only --diff-filter=D -- '${CONFIG_PATH}' ${PATHSPECS}"
 
         # We want to only include the input files in the lists of changed and deleted files
         CHANGED_FILES=$(eval $ACMR_DIFF_COMMAND)
@@ -120,10 +127,10 @@ runs:
       shell: bash
       env:
         CONFIG_PATH: ${{ inputs.config_path }}
-        PREVIOUS_REF: ${{ steps.commits.outputs.previous-ref }}
+        DIFF_REF: ${{ inputs.changed_files_from_base == 'true' && steps.commits.outputs.base-commit || steps.commits.outputs.previous-ref }}
       run: |
-        # Load the old config from the previous commit
-        git show "${PREVIOUS_REF}:${CONFIG_PATH}" > "${CONFIG_PATH}.old.yml" || echo "No previous config found"
+        # Load the old config from the ref the changed files are diffed against
+        git show "${DIFF_REF}:${CONFIG_PATH}" > "${CONFIG_PATH}.old.yml" || echo "No previous config found"
 
     - name: Run Sigma Rule Converter
       id: convert

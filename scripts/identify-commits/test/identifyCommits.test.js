@@ -307,3 +307,73 @@ test('identifyCommits - throws when the API returns no commits', async () => {
   );
 });
 
+function fromBaseOctokit({ calls = [], mergeBase = 'merge_base_sha' } = {}) {
+  return {
+    paginate: async () => [
+      { sha: 'commit1', parents: [{ sha: 'first_parent' }], commit: { author: { name: 'user1' } } },
+      { sha: 'commit2', parents: [{ sha: 'commit1' }], commit: { author: { name: 'github-actions[bot]' } } }
+    ],
+    rest: {
+      pulls: {
+        listCommits: { endpoint: { merge: (params) => params } },
+        get: async (params) => {
+          calls.push(['pulls.get', params]);
+          return { data: { base: { sha: 'base_tip' }, head: { sha: 'head_tip' } } };
+        }
+      },
+      repos: {
+        compareCommitsWithBasehead: async (params) => {
+          calls.push(['compare', params]);
+          return { data: { merge_base_commit: { sha: mergeBase } } };
+        }
+      }
+    }
+  };
+}
+
+const fromBaseContext = { repo: { owner: 'test-owner', repo: 'test-repo' } };
+
+test('identifyCommits - fromBase sets base-commit to the merge-base from the compare API', async () => {
+  const calls = [];
+  const results = await identifyModule.identifyCommits(
+    fromBaseOctokit({ calls }), fromBaseContext, 123, 'github-actions[bot]', { fromBase: true }
+  );
+
+  assert.strictEqual(results.baseCommit, 'merge_base_sha');
+  const compare = calls.find(([name]) => name === 'compare')[1];
+  assert.strictEqual(compare.basehead, 'base_tip...head_tip');
+  assert.strictEqual(compare.owner, 'test-owner');
+  assert.strictEqual(compare.repo, 'test-repo');
+  assert.strictEqual(calls.find(([name]) => name === 'pulls.get')[1].pull_number, 123);
+});
+
+test('identifyCommits - fromBase leaves previous-ref as the last automation commit', async () => {
+  const results = await identifyModule.identifyCommits(
+    fromBaseOctokit(), fromBaseContext, 123, 'github-actions[bot]', { fromBase: true }
+  );
+
+  assert.strictEqual(results.previousRef, 'commit2');
+  assert.strictEqual(results.lastCommit, 'commit2');
+  assert.strictEqual(results.firstCommit, 'commit1');
+});
+
+test('identifyCommits - without fromBase never calls the compare API', async () => {
+  const calls = [];
+  const results = await identifyModule.identifyCommits(
+    fromBaseOctokit({ calls }), fromBaseContext, 123, 'github-actions[bot]'
+  );
+
+  assert.strictEqual(results.baseCommit, 'first_parent');
+  assert.deepStrictEqual(calls, []);
+});
+
+test('identifyCommits - fromBase throws when the compare API returns no merge-base', async () => {
+  const octokit = fromBaseOctokit();
+  octokit.rest.repos.compareCommitsWithBasehead = async () => ({ data: {} });
+
+  await assert.rejects(
+    () => identifyModule.identifyCommits(octokit, fromBaseContext, 123, 'github-actions[bot]', { fromBase: true }),
+    /merge-base/
+  );
+});
+

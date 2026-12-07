@@ -17,9 +17,8 @@ Most repositories run this Action through the reusable convert and integrate wor
 | `pretty_print`                     | Pretty print the JSON output                                                                         | No       | `false`               |
 | `output_log_lines`                 | Output log lines to the outputs of the test_query_results_file                                       | No       | `false`               |
 | `all_rules`                        | Whether to integrate all rules                                                                       | No       | `false`               |
-| `changed_files_from_base`          | Whether to use the changed files from the base branch                                                | No       | `false`               |
+| `changed_files_from_base`          | Diff against the PR's merge-base with its base branch on every run, not since the last automation commit| No       | `false`               |
 | `actions_username`                 | The username of the actions user                                                                     | No       | `github-actions[bot]` |
-| `continue_on_query_testing_errors` | Continue integration process even when query testing fails, but print errors and continue the action. This sets the default for `continue_on_error`, so it takes precedence over `defaults.integration.continue_on_error`, but a configuration's own `continue_on_error` still overrides it | No       | `true`                |
 | `configurations`                   | Space-separated configuration names to restrict the integration to. Empty integrates all configurations | No | `""` |
 | `skip_query_testing`               | Skip all query testing, overriding the `test_queries` settings in the configuration file | No | `false` |
 | `query_time_window`                | Duration, for example `30m`, `6h`, or `1d12h`, that overrides the default query testing time range. Per-configuration `from` and `to` settings still take precedence | No | `""` |
@@ -99,6 +98,7 @@ jobs:
 - The integration config file must specify data source connections and alert rule templates.
 - The config file must include `folders.conversion_path` and `folders.deployment_path` settings.
 - Data source configurations should include connection details and authentication.
+- When `time_window` is unset in both the configuration and defaults, alert queries look back `5m`, matching the default rule group evaluation interval.
 - Alert rule templates define the structure and default values for generated rules.
 - Labels and annotations can be templated from Sigma rule metadata. Refer to [Alert rule labels and annotations](../../docs/configure/labels-and-annotations.md).
 
@@ -123,7 +123,7 @@ jobs:
 - Use this action in pull request workflows to validate alert rule generation.
 - Include query testing in your integration workflow for early error detection.
 - Consider using dedicated Grafana Service Accounts for testing with minimal required permissions.
-- Use `continue_on_query_testing_errors: true` to allow the integration to complete even if some queries fail testing.
+- Query testing errors are reported without failing the integration. To make them fail it, set `continue_on_query_testing_errors: false` in the configuration file, in `defaults.integration` or in a configuration.
 
 ## Notes
 

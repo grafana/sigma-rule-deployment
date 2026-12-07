@@ -32,6 +32,7 @@ function getInputs() {
       pullRequestNumber: core.getInput('pull_request_number') || process.env.PULL_REQUEST_NUMBER || github.context.issue?.number,
       actionsUsername: core.getInput('actions_username') || process.env.ACTIONS_USERNAME || 'github-actions[bot]',
       githubToken: core.getInput('github_token') || process.env.GITHUB_TOKEN,
+      fromBase: (process.env.CHANGED_FILES_FROM_BASE || 'false') === 'true',
     };
   } else {
     // Parse CLI arguments for local testing
@@ -51,6 +52,7 @@ function getInputs() {
       pullRequestNumber: inputs.pull_request_number || process.env.PULL_REQUEST_NUMBER,
       actionsUsername: inputs.actions_username || process.env.ACTIONS_USERNAME || 'github-actions[bot]',
       githubToken: inputs.github_token || process.env.GITHUB_TOKEN,
+      fromBase: (inputs.from_base || process.env.CHANGED_FILES_FROM_BASE || 'false') === 'true',
     };
   }
 }
@@ -81,7 +83,7 @@ function getContext() {
 /**
  * Identify relevant commits in a pull request
  */
-async function identifyCommits(octokit, context, prNumber, actionsUsername) {
+async function identifyCommits(octokit, context, prNumber, actionsUsername, { fromBase = false } = {}) {
   const iterator = await octokit.paginate(octokit.rest.pulls.listCommits.endpoint.merge({
     owner: context.repo.owner,
     repo: context.repo.repo,
@@ -114,6 +116,10 @@ async function identifyCommits(octokit, context, prNumber, actionsUsername) {
     }
   }
 
+  if (fromBase) {
+    baseCommit = await getMergeBase(octokit, context, prNumber);
+  }
+
   const previousRef = lastCommit || previousCommit;
 
   return {
@@ -123,6 +129,26 @@ async function identifyCommits(octokit, context, prNumber, actionsUsername) {
     lastCommit,
     previousRef
   };
+}
+
+/**
+ * Merge-base of the PR's base branch and head, from the compare API.
+ * Unlike the parent of the PR's first commit, it stays correct after the base branch
+ * is merged into the PR branch, and it works for issue_comment events.
+ */
+async function getMergeBase(octokit, context, prNumber) {
+  const { owner, repo } = context.repo;
+  const { data: pr } = await octokit.rest.pulls.get({ owner, repo, pull_number: prNumber });
+  const { data: comparison } = await octokit.rest.repos.compareCommitsWithBasehead({
+    owner,
+    repo,
+    basehead: `${pr.base.sha}...${pr.head.sha}`
+  });
+  const mergeBase = comparison.merge_base_commit?.sha;
+  if (!mergeBase) {
+    throw new Error(`The compare API returned no merge-base for pull request #${prNumber}.`);
+  }
+  return mergeBase;
 }
 
 /**
@@ -174,13 +200,11 @@ async function main() {
     // Initialize GitHub client
     const octokit = github.getOctokit(inputs.githubToken);
 
-    // Identify commits
-    const results = await identifyCommits(
-      octokit,
-      context,
-      parseInt(inputs.pullRequestNumber, 10),
-      inputs.actionsUsername
-    );
+    const prNumber = parseInt(inputs.pullRequestNumber, 10);
+
+    const results = await identifyCommits(octokit, context, prNumber, inputs.actionsUsername, {
+      fromBase: inputs.fromBase
+    });
 
     // Log results
     console.log(`Base commit or base ref: ${results.baseCommit}`);
@@ -212,5 +236,5 @@ if (isMainModule) {
   main();
 }
 
-export { main, identifyCommits, getInputs, getContext, setOutputs };
+export { main, identifyCommits, getMergeBase, getInputs, getContext, setOutputs };
 

@@ -4,6 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -117,13 +120,13 @@ func TestRun(t *testing.T) {
 						Target: "loki",
 					},
 					Integration: model.IntegrationConfig{
-						DataSource:      "test-datasource",
-						FolderID:        "test-folder",
-						OrgID:           1,
-						TestQueries:     new(true),
-						From:            "now-1h",
-						To:              "now",
-						ContinueOnError: &tt.continueOnErrors,
+						DataSource:                   "test-datasource",
+						FolderID:                     "test-folder",
+						OrgID:                        1,
+						TestQueries:                  new(true),
+						From:                         "now-1h",
+						To:                           "now",
+						ContinueOnQueryTestingErrors: &tt.continueOnErrors,
 					},
 					Deployment: model.DeploymentConfig{
 						GrafanaInstance: model.GrafanaInstances{"https://test.grafana.com"},
@@ -252,7 +255,7 @@ func TestTestQueriesPreservesExploreLinkOnError(t *testing.T) {
 	results, err := queryTester.TestQueries(
 		map[string]string{"A0": `{job="test"}`},
 		model.NamedConfigBlock{Name: "test_conv"},
-		config.Defaults,
+		config.Defaults, false,
 	)
 
 	assert.Error(t, err)
@@ -352,7 +355,7 @@ func TestTestQueriesReportsCorrectCountEvenOnChangingDataframeStructure(t *testi
 	results, err := queryTester.TestQueries(
 		map[string]string{"A0": `{job="test"}`},
 		model.NamedConfigBlock{Name: "test_conv"},
-		config.Defaults,
+		config.Defaults, false,
 	)
 
 	assert.NoError(t, err)
@@ -363,7 +366,7 @@ func TestTestQueriesReportsCorrectCountEvenOnChangingDataframeStructure(t *testi
 	results, err = queryTester.TestQueries(
 		map[string]string{"A0": `{job="test"} | json`},
 		model.NamedConfigBlock{Name: "test_conv"},
-		config.Defaults,
+		config.Defaults, false,
 	)
 
 	assert.NoError(t, err)
@@ -432,12 +435,13 @@ func TestTestQueriesThrowsErrorWhenShowLogLinesIsTrueAndNoLogLines(t *testing.T)
 	results, err := queryTester.TestQueries(
 		map[string]string{"A0": `{job="test"}`},
 		model.NamedConfigBlock{Name: "test_conv"},
-		config.Defaults,
+		config.Defaults, false,
 	)
 
 	assert.ErrorContains(t, err, "Line")
 	assert.ErrorContains(t, err, "body")
-	assert.Empty(t, results)
+	assert.Len(t, results, 1)
+	assert.NotEmpty(t, results[0].Stats.Errors)
 }
 
 // testDatasourceQuery is a mock implementation for testing
@@ -500,7 +504,7 @@ func (t *testDatasourceQuery) ExecuteQuery(query, dsName, _ string, _ string, _ 
 
 // TestRunMultipleConfigurations validates per-configuration query testing settings:
 // - one config with TestQueries enabled per-cfg and default time range
-// - one config with TestQueries enabled, continue_on_error, and a custom from time that gets a query error
+// - one config with TestQueries enabled, continue_on_query_testing_errors, and a custom from time that gets a query error
 // - one config with TestQueries disabled per-cfg — its file is passed but testing must be skipped
 // - one config with TestQueries enabled and ShowLogLines per-cfg
 // - one config with TestQueries enabled and ShowSampleValues per-cfg
@@ -565,12 +569,12 @@ func TestRunMultipleConfigurations(t *testing.T) {
 				Name: "conv_continue",
 				ConfigBlock: model.ConfigBlock{
 					Integration: model.IntegrationConfig{
-						DataSource:      "continue-ds",
-						RuleGroup:       "Continue Alerts",
-						TimeWindow:      "10m",
-						From:            "now-6h",
-						TestQueries:     new(true),
-						ContinueOnError: new(true),
+						DataSource:                   "continue-ds",
+						RuleGroup:                    "Continue Alerts",
+						TimeWindow:                   "10m",
+						From:                         "now-6h",
+						TestQueries:                  new(true),
+						ContinueOnQueryTestingErrors: new(true),
 					},
 				},
 			},
@@ -637,7 +641,7 @@ func TestRunMultipleConfigurations(t *testing.T) {
 	// Pass all files including conv_no_test — Run() must skip it based on TestQueries: new(false)
 	queryTester := NewQueryTester(config, []string{enabledFile, continueFile, noTestFile, showLinesFile, showValuesFile}, 5*time.Second)
 	err = queryTester.Run()
-	// Should succeed because conv_continue has ContinueOnError: new(true)
+	// Should succeed because conv_continue has ContinueOnQueryTestingErrors: new(true)
 	assert.NoError(t, err)
 
 	defaultTimeout := 5 * time.Second
@@ -921,7 +925,7 @@ func TestTestQueriesFailsWhenNoGrafanaInstanceResolves(t *testing.T) {
 	results, err := queryTester.TestQueries(
 		map[string]string{"A0": `{job="test"}`},
 		model.NamedConfigBlock{Name: "test_conv"},
-		defaults,
+		defaults, false,
 	)
 
 	assert.ErrorContains(t, err, `configuration "test_conv" has no Grafana instance`)
@@ -956,13 +960,13 @@ func TestRunPerConfigurationBooleanOverridesOfTrueDefaults(t *testing.T) {
 			Defaults: model.ConfigBlock{
 				Conversion: model.ConversionConfig{Target: "loki"},
 				Integration: model.IntegrationConfig{
-					DataSource:       "default-ds",
-					From:             "now-1h",
-					To:               "now",
-					TestQueries:      new(true),
-					ContinueOnError:  new(true),
-					ShowLogLines:     new(true),
-					ShowSampleValues: new(true),
+					DataSource:                   "default-ds",
+					From:                         "now-1h",
+					To:                           "now",
+					TestQueries:                  new(true),
+					ContinueOnQueryTestingErrors: new(true),
+					ShowLogLines:                 new(true),
+					ShowSampleValues:             new(true),
 				},
 				Deployment: model.DeploymentConfig{GrafanaInstance: model.GrafanaInstances{"https://test.grafana.com"}},
 			},
@@ -1006,16 +1010,16 @@ func TestRunPerConfigurationBooleanOverridesOfTrueDefaults(t *testing.T) {
 		assert.Equal(t, []string{"conv_inherit-ds"}, queried, "only the configuration inheriting test_queries is tested")
 	})
 
-	t.Run("continue_on_error false makes a failing configuration fatal when the default is true", func(t *testing.T) {
+	t.Run("continue_on_query_testing_errors false makes a failing configuration fatal when the default is true", func(t *testing.T) {
 		mock, _ := setup(t)
 		mock.AddMockError("{job=`strict`} | json", fmt.Errorf("simulated query error"))
 		mock.AddMockError("{job=`inherit`} | json", fmt.Errorf("simulated query error"))
 
-		strict := NewQueryTester(newConfig(named("conv_strict", model.IntegrationConfig{ContinueOnError: new(false)})), []string{strictFile}, 5*time.Second)
+		strict := NewQueryTester(newConfig(named("conv_strict", model.IntegrationConfig{ContinueOnQueryTestingErrors: new(false)})), []string{strictFile}, 5*time.Second)
 		assert.ErrorContains(t, strict.Run(), "simulated query error")
 
 		inherit := NewQueryTester(newConfig(named("conv_inherit", model.IntegrationConfig{})), []string{inheritFile}, 5*time.Second)
-		assert.NoError(t, inherit.Run(), "a configuration that does not set continue_on_error inherits the default true")
+		assert.NoError(t, inherit.Run(), "a configuration that does not set continue_on_query_testing_errors inherits the default true")
 	})
 
 	t.Run("show_log_lines and show_sample_values false override true defaults", func(t *testing.T) {
@@ -1124,7 +1128,7 @@ func TestTestQueriesUsesTheTokenOfEachInstance(t *testing.T) {
 			}
 			defaults := model.ConfigBlock{Deployment: model.DeploymentConfig{GrafanaInstance: tt.defaultURL}}
 			qt := NewQueryTester(model.Configuration{}, nil, 5*time.Second)
-			_, err := qt.TestQueries(map[string]string{"A": "{job=`test`} | json"}, cfg, defaults)
+			_, err := qt.TestQueries(map[string]string{"A": "{job=`test`} | json"}, cfg, defaults, false)
 
 			if tt.wantErr != "" {
 				assert.ErrorContains(t, err, tt.wantErr)
@@ -1202,11 +1206,228 @@ func TestRunFailsOnMissingTokenEvenWhenContinuingOnErrors(t *testing.T) {
 	t.Setenv("INTEGRATOR_GRAFANA_SA_TOKEN", `{"https://a.example": "glsa_a"}`)
 	config := model.Configuration{
 		Defaults: model.ConfigBlock{
-			Integration: model.IntegrationConfig{TestQueries: new(true), ContinueOnError: new(true)},
+			Integration: model.IntegrationConfig{TestQueries: new(true), ContinueOnQueryTestingErrors: new(true)},
 			Deployment:  model.DeploymentConfig{GrafanaInstance: model.GrafanaInstances{"https://b.example"}},
 		},
 		Configurations: []model.NamedConfigBlock{{Name: "conv"}},
 	}
 	err := NewQueryTester(config, []string{"does-not-exist.json"}, time.Second).Run()
 	assert.ErrorContains(t, err, `configuration "conv": there is no Grafana token for instance https://b.example`)
+}
+
+func TestRunMultipleInstancesContinueOnQueryTestingErrors(t *testing.T) {
+	for _, tt := range []struct {
+		name            string
+		defaultContinue bool
+		override        *bool
+		wantContinue    bool
+	}{
+		{"inherit continue", true, nil, true},
+		{"override continue", false, new(true), true},
+		{"override strict", true, new(false), false},
+		{"inherit strict", false, nil, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			counts := make([]int, 3)
+			instances := make(model.GrafanaInstances, 3)
+			for i := range instances {
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					counts[i]++
+					w.Header().Set("Content-Type", "application/json")
+					if i == 1 {
+						w.WriteHeader(http.StatusServiceUnavailable)
+						fmt.Fprint(w, `{"message":"temporarily down"}`)
+						return
+					}
+					if r.Method == http.MethodGet {
+						fmt.Fprint(w, `{"uid":"logs","type":"loki"}`)
+						return
+					}
+					fmt.Fprint(w, `{"results":{}}`)
+				}))
+				t.Cleanup(server.Close)
+				instances[i] = server.URL
+			}
+			dir := t.TempDir()
+			t.Chdir(dir)
+			input := "conversion.json"
+			output := filepath.Join(dir, "results.json")
+			if !assert.NoError(t, os.WriteFile(input, []byte(`{"conversion_name":"test","queries":["first", "second"]}`), 0o600)) {
+				return
+			}
+			t.Setenv("INTEGRATOR_GRAFANA_SA_TOKEN", "local-fixture")
+			t.Setenv("GITHUB_OUTPUT", filepath.Join(dir, "github-output"))
+			t.Setenv("TEST_QUERY_RESULTS_FILE", output)
+			config := model.Configuration{
+				Defaults: model.ConfigBlock{
+					Integration: model.IntegrationConfig{TestQueries: new(true), DataSource: "logs", ContinueOnQueryTestingErrors: &tt.defaultContinue},
+					Deployment:  model.DeploymentConfig{GrafanaInstance: instances},
+				},
+				Configurations: []model.NamedConfigBlock{{Name: "test", ConfigBlock: model.ConfigBlock{Integration: model.IntegrationConfig{ContinueOnQueryTestingErrors: tt.override}}}},
+			}
+			qt := NewQueryTester(config, []string{input}, time.Second)
+			err := qt.Run()
+			if !tt.wantContinue {
+				assert.ErrorContains(t, err, "error testing query first")
+				assert.Positive(t, counts[0])
+				assert.Positive(t, counts[1])
+				assert.Zero(t, counts[2])
+				return
+			}
+			if !assert.NoError(t, err) {
+				return
+			}
+			data, err := os.ReadFile(output)
+			if !assert.NoError(t, err) {
+				return
+			}
+			var report map[string][]model.QueryTestResult
+			if !assert.NoError(t, json.Unmarshal(data, &report)) {
+				return
+			}
+			results := report[input]
+			if !assert.Len(t, results, 6) {
+				return
+			}
+			for i, result := range results {
+				assert.Contains(t, result.Link, instances[i%3])
+				if i%3 == 1 {
+					assert.NotEmpty(t, result.Stats.Errors)
+				} else {
+					assert.Empty(t, result.Stats.Errors)
+				}
+			}
+			assert.Positive(t, counts[2])
+		})
+	}
+}
+
+func TestTestQueriesKeepsResultsOnFrameProcessingError(t *testing.T) {
+	frameBody := `{"results":{"A":{"frames":[{"schema":{"fields":[{"name":"Time","type":"time"},{"name":"other","type":"string"}]},"data":{"values":[[1],["x"]]}}]}}}`
+	for _, continueOnErrors := range []bool{true, false} {
+		t.Run(fmt.Sprintf("continue=%v", continueOnErrors), func(t *testing.T) {
+			instances := make(model.GrafanaInstances, 3)
+			for i := range instances {
+				body := `{"results":{}}`
+				if i == 1 {
+					body = frameBody // no Line/body field
+				}
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					if r.Method == http.MethodGet {
+						fmt.Fprint(w, `{"uid":"logs","type":"loki"}`)
+						return
+					}
+					fmt.Fprint(w, body)
+				}))
+				t.Cleanup(server.Close)
+				instances[i] = server.URL
+			}
+			t.Setenv("INTEGRATOR_GRAFANA_SA_TOKEN", "local-fixture")
+			config := model.Configuration{
+				Defaults: model.ConfigBlock{
+					Integration: model.IntegrationConfig{DataSource: "logs", OrgID: 1, From: "now-1h", To: "now", ShowLogLines: new(true)},
+					Deployment:  model.DeploymentConfig{GrafanaInstance: instances},
+				},
+			}
+			qt := NewQueryTester(config, nil, time.Second)
+			results, err := qt.TestQueries(
+				map[string]string{"A0": "first"},
+				model.NamedConfigBlock{Name: "test"},
+				config.Defaults, continueOnErrors,
+			)
+			if continueOnErrors {
+				assert.NoError(t, err)
+				if assert.Len(t, results, 3) {
+					assert.Empty(t, results[0].Stats.Errors)
+					assert.NotEmpty(t, results[1].Stats.Errors)
+					assert.Empty(t, results[2].Stats.Errors)
+				}
+				return
+			}
+			assert.ErrorContains(t, err, "error processing frame")
+			assert.Len(t, results, 2)
+		})
+	}
+}
+
+func TestTestQueriesKeepsResultsOnUnmarshalError(t *testing.T) {
+	responseBody := `{"results":42}`
+	for _, continueOnErrors := range []bool{true, false} {
+		t.Run(fmt.Sprintf("continue=%v", continueOnErrors), func(t *testing.T) {
+			instances := make(model.GrafanaInstances, 3)
+			for i := range instances {
+				body := `{"results":{}}`
+				if i == 1 {
+					body = responseBody // malformed query response
+				}
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					if r.Method == http.MethodGet {
+						fmt.Fprint(w, `{"uid":"logs","type":"loki"}`)
+						return
+					}
+					fmt.Fprint(w, body)
+				}))
+				t.Cleanup(server.Close)
+				instances[i] = server.URL
+			}
+			t.Setenv("INTEGRATOR_GRAFANA_SA_TOKEN", "local-fixture")
+			config := model.Configuration{
+				Defaults: model.ConfigBlock{
+					Integration: model.IntegrationConfig{DataSource: "logs", OrgID: 1, From: "now-1h", To: "now", ShowLogLines: new(true)},
+					Deployment:  model.DeploymentConfig{GrafanaInstance: instances},
+				},
+			}
+			qt := NewQueryTester(config, nil, time.Second)
+			results, err := qt.TestQueries(
+				map[string]string{"A0": "first"},
+				model.NamedConfigBlock{Name: "test"},
+				config.Defaults, continueOnErrors,
+			)
+			if continueOnErrors {
+				assert.NoError(t, err)
+				if assert.Len(t, results, 3) {
+					assert.Empty(t, results[0].Stats.Errors)
+					assert.NotEmpty(t, results[1].Stats.Errors)
+					assert.NotEmpty(t, results[1].Link)
+					assert.Equal(t, "logs", results[1].Datasource)
+					assert.Empty(t, results[2].Stats.Errors)
+				}
+				return
+			}
+			assert.ErrorContains(t, err, "error unmarshalling query response")
+			if assert.Len(t, results, 2) {
+				assert.Empty(t, results[0].Stats.Errors)
+				assert.NotEmpty(t, results[1].Stats.Errors)
+			}
+		})
+	}
+}
+
+func TestToSIBytes(t *testing.T) {
+	tests := []struct {
+		name      string
+		value     float64
+		unit      string
+		wantValue float64
+		wantUnit  string
+	}{
+		{"zero", 0, "decbytes", 0, "B"},
+		{"below one kB", 999, "decbytes", 999, "B"},
+		{"exactly one kB", 1000, "decbytes", 1, "kB"},
+		{"1024 is not a boundary", 1024, "decbytes", 1.02, "kB"},
+		{"rounded kB", 1234, "decbytes", 1.23, "kB"},
+		{"MB", 342526137, "decbytes", 342.53, "MB"},
+		{"GB", 5 * 1000 * 1000 * 1000, "decbytes", 5, "GB"},
+		{"capped at EB", math.Pow(1000, 6) * 2000, "decbytes", 2000, "EB"},
+		{"other unit untouched", 1234, "s", 1234, "s"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := toSIBytes(tt.value, tt.unit)
+			assert.InDelta(t, tt.wantValue, got.Value, 0.0001)
+			assert.Equal(t, tt.wantUnit, got.Unit)
+		})
+	}
 }
