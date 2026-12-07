@@ -23,7 +23,7 @@ Sigma rule + config.yml
 
 ## Behaviour to know before changing code
 
-- **Alert files route to a configuration by filename.** Deploy picks the configuration whose `<name>_` is the longest prefix of the file name (`shared/util.go:170-183`, called at `internal/deploy/deployer.go:110`). It takes the alert UID from the last `_segment` before `.json` (`internal/deploy/deployer.go:22`). Renaming a configuration, or naming one as a prefix of another, changes routing and what gets deleted. Configuration names allow only letters, digits, `-` and `_`.
+- **Alert files route to a configuration by filename.** Deploy picks the configuration whose `<name>_` is the longest prefix of the file name (`shared/util.go:170-183`, called at `internal/deploy/deployer.go:111`). It takes the alert UID from the last `_segment` before `.json` (`internal/deploy/deployer.go:23`). Renaming a configuration, or naming one as a prefix of another, changes routing and what gets deleted. Configuration names allow only letters, digits, `-` and `_`.
 - **Lists and maps in a configuration replace the defaults.** They are not merged (`docs/configure/README.md`, "How defaults and overrides combine").
 - **Deletions read the previous config file.** Removing a configuration and its alert files in one change still cleans up the instances the old config named (`docs/use/deployments.md`).
 - **`fresh_deploy` deletes every alert rule in the configured Grafana folders**, including ones this tool didn't create (`docs/use/deployments.md`).
