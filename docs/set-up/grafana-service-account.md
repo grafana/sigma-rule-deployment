@@ -23,8 +23,6 @@ The deploy stage needs the four alerting roles. Don't confuse **Write via Provis
 
 ![Selecting the roles for the service account](../../assets/ServiceAccountRoles.png "Service account roles")
 
-![Generating a token with the right permissions](../../assets/TokenGeneration.png "Token generation")
-
 ## Store the token as a GitHub secret
 
 Never commit the token to your repository. Store it as an [Actions secret](https://docs.github.com/en/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions) instead.
