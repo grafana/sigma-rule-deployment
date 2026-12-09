@@ -17,7 +17,7 @@ RUN go build -ldflags="-s -w" -o /build/sigma-deployer ./cmd/sigma-deployer
 FROM python:3.14-alpine@sha256:612257d84643cd0004760235eac1b33ca0b4b7d45910a9644033020e9a316487 AS pybuilder
 
 # google-re2 (a pysigma 2.x dependency) has no musl wheels, so build the venv here where the compiler is available
-RUN apk add --no-cache g++~=15.2 re2-dev~=2025.11 abseil-cpp-dev~=20250814 py3-pybind11-dev~=3.0 && \
+RUN apk add --no-cache g++~=15.2 re2-dev~=2025.11 abseil-cpp-dev~=20260817 py3-pybind11-dev~=3.0 && \
     pip install --no-cache-dir uv~=0.9.0
 
 WORKDIR /app/actions/convert
