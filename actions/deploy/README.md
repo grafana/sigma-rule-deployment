@@ -21,7 +21,7 @@ Note: The token provided in `grafana_sa_token` must have the following permissio
 
 - Alerting: Rule Reader
 - Alerting: Rule Writer
-- Alerting: Access to alert rules provisioning API
+- Alerting: Write via Provisioning API (`fixed:alerting.provisioning:writer`)
 - Alerting: Set provisioning status
 
 A fresh deployment (`fresh_deploy`) deletes every alert rule in the Grafana folders the configuration uses and then creates all the alerts in the deployment folder. It's destructive, so run it from a manually triggered workflow, and give Sigma Rule Deployment its own Grafana folders.
