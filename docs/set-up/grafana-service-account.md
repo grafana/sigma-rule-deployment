@@ -21,6 +21,8 @@ Create a service account in Grafana and give it the permissions the Actions need
 
 The deploy stage needs the four alerting roles. Don't confuse **Write via Provisioning API** with **Read via Provisioning API + Export Secrets**: the latter is read-only. Earlier versions of this page called the write role **Access to alert rules provisioning API**. The integrate stage needs only **Data sources: Reader**, and only when query testing is on. If you want separate tokens for each stage, you can split the roles that way.
 
+![Selecting the roles for the service account](../../assets/ServiceAccountRoles.png "Service account roles")
+
 ![Generating a token with the right permissions](../../assets/TokenGeneration.png "Token generation")
 
 ## Store the token as a GitHub secret
