@@ -1431,3 +1431,49 @@ func TestToSIBytes(t *testing.T) {
 		})
 	}
 }
+
+func TestTestQueriesHandlesResponseErrors(t *testing.T) {
+	t.Setenv("INTEGRATOR_GRAFANA_SA_TOKEN", "local-fixture")
+	defaults := model.ConfigBlock{
+		Integration: model.IntegrationConfig{DataSource: "logs"},
+		Deployment:  model.DeploymentConfig{GrafanaInstance: model.GrafanaInstances{"http://grafana.example.com"}},
+	}
+	const query = "{job=\"test\"}"
+	const message = "invalid expression"
+	const response = `{"errors":[{"type":"bad_data","message":"invalid expression"}]}`
+	mock := newTestDatasourceQueryWithChangingStructure()
+	original := integrate.DefaultDatasourceQuery
+	integrate.DefaultDatasourceQuery = mock
+	t.Cleanup(func() { integrate.DefaultDatasourceQuery = original })
+
+	for _, tt := range []struct {
+		name             string
+		body             string
+		continueOnErrors bool
+		wantError        bool
+		wantDiagnostics  []string
+	}{
+		{name: "strict", body: response, wantError: true, wantDiagnostics: []string{message}},
+		{name: "permissive", body: response, continueOnErrors: true, wantDiagnostics: []string{message}},
+		{name: "cancelled", body: `{"errors":[{"type":"cancelled","message":"request cancelled"}]}`},
+		{name: "success", body: `{"results":{}}`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			mock.AddMockResponse(query, tt.body)
+			qt := NewQueryTester(model.Configuration{}, nil, time.Second)
+			results, err := qt.TestQueries(
+				map[string]string{"A0": query},
+				model.NamedConfigBlock{Name: "test"},
+				defaults, tt.continueOnErrors,
+			)
+			if tt.wantError {
+				assert.ErrorContains(t, err, message)
+			} else {
+				assert.NoError(t, err)
+			}
+			if assert.Len(t, results, 1) {
+				assert.ElementsMatch(t, tt.wantDiagnostics, results[0].Stats.Errors)
+			}
+		})
+	}
+}
