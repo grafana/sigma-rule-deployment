@@ -84,6 +84,32 @@ def _owning_configuration_name(filename: str, names: list[str]) -> str | None:
     return max(matches, key=len) if matches else None
 
 
+def _matches_recursive_glob(path_parts: tuple[str, ...], pattern_parts: tuple[str, ...]) -> bool:
+    """Match a deleted path using glob's recursive, component-wise rules."""
+    if not pattern_parts:
+        return not path_parts
+
+    pattern = pattern_parts[0]
+    remaining_patterns = pattern_parts[1:]
+    if pattern == "**":
+        # A recursive wildcard can consume zero or more non-hidden components.
+        for index, part in enumerate(path_parts):
+            if _matches_recursive_glob(path_parts[index:], remaining_patterns):
+                return True
+            if part.startswith("."):
+                return False
+        return _matches_recursive_glob((), remaining_patterns)
+
+    if not path_parts:
+        return False
+    part = path_parts[0]
+    if part.startswith(".") and not pattern.startswith("."):
+        return False
+    return fnmatch.fnmatch(part, pattern) and _matches_recursive_glob(
+        path_parts[1:], remaining_patterns
+    )
+
+
 def convert_rules(
     config: Dynaconf,
     path_prefix: str | Path,
@@ -314,40 +340,22 @@ def convert_rules(
                 )
 
         # Expand glob patterns to include all matching files only
+        if not isinstance(conversion.get("input"), (str, list)):
+            raise ValueError("Invalid input file type")  # noqa: TRY004
+
         input_files = []
-        conversion_input = conversion.get("input", None)
-        match conversion_input:
-            case list():
-                for pattern in conversion_input:
-                    input_files.extend(
-                        glob.glob(str(path_prefix / pattern), recursive=True)
-                    )
-                    for deleted_file in deleted_files_set:
-                        if fnmatch.fnmatch(
-                            str(deleted_file), str(path_prefix / pattern)
-                        ):
-                            output_filename = f"{name}_{deleted_file.stem}.json"
-                            output_path = (
-                                path_prefix / conversions_output_dir / output_filename
-                            )
-                            if output_path.exists():
-                                conversions_to_delete.append(output_path)
-            case str():
-                input_files.extend(
-                    glob.glob(str(path_prefix / conversion_input), recursive=True)
-                )
-                for deleted_file in deleted_files_set:
-                    if fnmatch.fnmatch(
-                        str(deleted_file), str(path_prefix / conversion_input)
-                    ):
-                        output_filename = f"{name}_{deleted_file.stem}.json"
-                        output_path = (
-                            path_prefix / conversions_output_dir / output_filename
-                        )
-                        if output_path.exists():
-                            conversions_to_delete.append(output_path)
-            case _:
-                raise ValueError("Invalid input file type")
+        for pattern in input_patterns:
+            full_pattern = path_prefix / pattern
+            input_files.extend(glob.glob(str(full_pattern), recursive=True))
+            for deleted_file in deleted_files_set:
+                if "**" in full_pattern.parts:
+                    matches = _matches_recursive_glob(deleted_file.parts, full_pattern.parts)
+                else:
+                    matches = fnmatch.fnmatch(str(deleted_file), str(full_pattern))
+                if matches:
+                    output_path = path_prefix / conversions_output_dir / f"{name}_{deleted_file.stem}.json"
+                    if output_path.exists():
+                        conversions_to_delete.append(output_path)
 
         # Apply file_pattern filtering to exclude files that don't match the pattern
         file_pattern = conversion.get("file_pattern") or default_file_pattern
