@@ -1,4 +1,4 @@
-FROM golang:1.27-alpine@sha256:cf2fc05a29c7c40e7e14c6528ed5ca016d2b82daa1104c8004d9679589c7ed4d AS builder
+FROM golang:1.27-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS builder
 
 WORKDIR /src
 
@@ -14,7 +14,7 @@ COPY shared/ ./shared/
 # Build the unified sigma-deployer binary
 RUN go build -ldflags="-s -w" -o /build/sigma-deployer ./cmd/sigma-deployer
 
-FROM python:3.14-alpine@sha256:612257d84643cd0004760235eac1b33ca0b4b7d45910a9644033020e9a316487 AS pybuilder
+FROM python:3.14-alpine@sha256:3b0500378d9f0ed11b79634d633a65757fca197f927cbdbe06999ca3dadd7880 AS pybuilder
 
 # google-re2 (a pysigma 2.x dependency) has no musl wheels, so build the venv here where the compiler is available
 RUN apk add --no-cache g++~=15.2 re2-dev~=2025.11 abseil-cpp-dev~=20260817 py3-pybind11-dev~=3.0 && \
@@ -24,7 +24,7 @@ WORKDIR /app/actions/convert
 COPY ./actions/convert/pyproject.toml ./actions/convert/uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
-FROM python:3.14-alpine@sha256:612257d84643cd0004760235eac1b33ca0b4b7d45910a9644033020e9a316487
+FROM python:3.14-alpine@sha256:3b0500378d9f0ed11b79634d633a65757fca197f927cbdbe06999ca3dadd7880
 
 WORKDIR /app
 
