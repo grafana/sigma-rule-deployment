@@ -264,8 +264,9 @@ func (h *HTTPDatasourceQuery) getDatasourceByUID(
 	// Create Grafana client for the request
 	client := shared.NewGrafanaClient(baseURL, apiKey, "sigma-rule-deployment/integrator", timeout).WithHealth(h.health)
 
-	// Construct the path
-	path, err := url.JoinPath("api/datasources/uid", uid)
+	// Construct the path. The UID is a single path segment, so escape it to
+	// prevent a UID containing "/" or ".." from traversing the URL path.
+	path, err := url.JoinPath("api/datasources/uid", url.PathEscape(uid))
 	if err != nil {
 		return nil, fmt.Errorf("failed to construct API path: %v", err)
 	}

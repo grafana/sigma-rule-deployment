@@ -20,7 +20,11 @@ Actions and helper scripts that wrap it.
 | `actions/convert/`                                            | Sigma → query conversion via sigma-cli                                   | Python    |
 | `actions/{convert,integrate,deploy,validate}/action.yml`      | Composite Actions                                                        | YAML      |
 | `scripts/comment-sigma-results/`, `scripts/identify-commits/` | PR comment handling and commit identification                            | Node      |
+| `scripts/parse-sigma-comment/`                                | Parses `sigma convert` / `sigma integrate` PR comment commands           | Node      |
+| `scripts/detect-changed-files/`                               | Lists files added, modified or deleted by a push (deploy action)         | Bash      |
 | `scripts/determine-image-ref/`                                | Maps an action ref to a Docker image tag                                 | Bash      |
+| `scripts/mask-grafana-tokens/`                                | Masks individual Grafana service account tokens in workflow logs         | Bash      |
+| `scripts/migrate-config-v1-to-v2/`                            | Migrates a v1 config file to the v2 format                               | Python    |
 | `.github/scripts/`                                            | Branch creation and verified-commit helpers used by workflows            | Bash      |
 | `config/`                                                     | Config JSON schema, example config, reusable workflow templates          | YAML/JSON |
 | `integration-test/`                                           | Fixtures copied into the integration test repo on every PR               | YAML/JSON |
@@ -32,7 +36,7 @@ Actions and helper scripts that wrap it.
 - **Go** (check `go.mod` for the required version)
 - **[uv](https://docs.astral.sh/uv/)** for the Python action. `uv` provisions its own
   interpreter, so you don't need a system Python matching `requires-python`.
-- **Node.js** for the two JS scripts. (check `package.json` for minimum version)
+- **Node.js** for the JS and Bash script tests. (check `package.json` for minimum version)
 - **Docker** — only needed if you want to build or run the image locally.
 - **`shellcheck`**, **`hadolint`**, **`actionlint`**, **`golangci-lint`** — optional, but each
   is enforced by a CI workflow, so having them locally saves round-trips.
@@ -75,6 +79,11 @@ There's also a `make test` shortcut, which wraps the `pytest` invocation above.
 ```bash
 cd scripts/comment-sigma-results && npm ci && npm test
 cd scripts/identify-commits    && npm ci && npm test
+cd scripts/parse-sigma-comment && npm ci && npm test
+
+# Scripts without npm dependencies use the built-in test runner
+node --test scripts/determine-image-ref/test/*.test.mjs
+node --test scripts/detect-changed-files/test/*.test.mjs
 ```
 
 ## Running the conversion against real rules
