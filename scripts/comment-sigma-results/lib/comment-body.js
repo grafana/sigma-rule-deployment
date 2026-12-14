@@ -1,3 +1,4 @@
+import { buildBlobUrl } from './blob-url.js';
 import { extractTitle } from './extract-title.js';
 import { buildErrorsTableAndAnnotate, buildTestResultsTable } from './tables.js';
 
@@ -10,7 +11,7 @@ export const MAX_COMMENT_SIZE = 262144; // GitHub's maximum comment size in byte
 export function buildChangedFilesList(changedFiles, repoUrl, headRef) {
   return changedFiles.map(file => {
     const title = extractTitle(file);
-    return `- [${title}](${repoUrl}/blob/${headRef}/${file})`;
+    return `- [${title}](${buildBlobUrl(repoUrl, headRef, file)})`;
   }).join("\n");
 }
 

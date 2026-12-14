@@ -38,7 +38,7 @@ on:
         type: string
         default: "github-actions[bot]"
       changed_files_from_base:
-        description: "Whether to use the changed files from the base branch"
+        description: "Diff against the PR's merge-base with its base branch on every run, instead of since the last automation commit"
         required: false
         type: boolean
         default: false
@@ -47,6 +47,11 @@ on:
         required: false
         type: string
         default: ""
+      vault_instance:
+        description: "The Vault instance to use"
+        required: false
+        type: string
+        default: "ops"
     secrets:
       grafana_sa_token:
         description: "A Grafana service account token for testing queries (or a JSON object mapping each Grafana instance URL to its own token), with at least the following role: Data sources:Reader"
@@ -75,9 +80,10 @@ jobs:
       - name: Get service account token for instance from Vault
         if: ${{ inputs.vault_path != '' }}
         id: get-secrets
-        uses: grafana/shared-workflows/actions/get-vault-secrets@2f1ddaf3ce1aa677356243d0dd584be33cfa35e3 # get-vault-secrets/v2.1
+        uses: grafana/shared-workflows/actions/get-vault-secrets@7f79cfb9ffb287b9b311a6f36d9deb45bfd088fc # get-vault-secrets/v2.2.0
         with:
           repo_secrets: ${{ format('GRAFANA_SA_TOKEN={0}', inputs.vault_path) }}
+          vault_instance: ${{ inputs.vault_instance }}
 
       - name: Get PR branch for comments
         if: github.event_name == 'issue_comment'

@@ -44,9 +44,12 @@ runs:
         fetch-depth: 0 # Important to ensure we'll have all the commits when a merge includes multiple
     - name: "Detect changed files"
       id: changed-files
-      uses: step-security/changed-files@2e07db73e5ccdb319b9a6c7766bd46d39d304bad # v47.0.5
-      with:
-        output_renamed_files_as_deleted_and_added: "true"
+      shell: bash
+      env:
+        BEFORE_SHA: ${{ github.event.before }}
+      run: |
+        REPO_ROOT="$(cd "$GITHUB_ACTION_PATH/../.." && pwd)"
+        "$REPO_ROOT/scripts/detect-changed-files/detect-changed-files.sh"
     - name: Login to GitHub Container Registry
       uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
       with:
@@ -103,7 +106,6 @@ runs:
         ADDED_FILES: ${{ steps.changed-files.outputs.added_files }}
         MODIFIED_FILES: ${{ steps.changed-files.outputs.modified_files }}
         DELETED_FILES: ${{ steps.changed-files.outputs.deleted_files }}
-        COPIED_FILES: ${{ steps.changed-files.outputs.copied_files }}
         IMAGE_REF: ${{ steps.image-ref.outputs.image_ref }}
         PREVIOUS_CONFIG_PATH: ${{ steps.previous-config.outputs.previous_config_path }}
       run: |
@@ -120,7 +122,6 @@ runs:
             -e ADDED_FILES="$ADDED_FILES" \
             -e MODIFIED_FILES="$MODIFIED_FILES" \
             -e DELETED_FILES="$DELETED_FILES" \
-            -e COPIED_FILES="$COPIED_FILES" \
             "ghcr.io/grafana/sigma-rule-deployment/sigma-rule-deployer:$IMAGE_REF" \
             deploy
     - name: Move Output

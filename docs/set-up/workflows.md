@@ -183,7 +183,7 @@ The reusable workflow accepts the following inputs:
 | `output_log_lines`                 | boolean | Include log lines in the query test results.                                                                                                | `false`               |
 | `all_rules`                        | boolean | Convert and integrate every rule on every pull request run, not only the rules that changed. Comment commands ignore it and pick their own target. | `false`               |
 | `actions_username`                 | string  | User name of the automation that commits the generated files. The Actions use it to tell automated commits from human edits.                | `github-actions[bot]` |
-| `changed_files_from_base`          | boolean | Intended to detect changed files against the pull request base branch. Currently broken: setting it to `true` stops conversion from finding changes and makes integration fail, so leave it `false`. | `false`               |
+| `changed_files_from_base`          | boolean | Diff against the pull request's merge-base with its base branch on every run, instead of since the last automation commit. | `false`               |
 | `vault_path`                       | string  | For use within Grafana Labs: read the token from the Grafana Labs internal Vault instead of `grafana_sa_token`.                                    | `""`                  |
 
 It accepts the following secret:

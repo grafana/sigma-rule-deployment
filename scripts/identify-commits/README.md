@@ -43,6 +43,7 @@ node identify-commits.js
 | `ACTIONS_USERNAME` | Username to identify automation commits | No | `github-actions[bot]` |
 | `GITHUB_TOKEN` | GitHub token for API access | Yes | - |
 | `GITHUB_REPOSITORY` | Repository in format `owner/repo` | Yes (for local) | Auto in GitHub Actions |
+| `CHANGED_FILES_FROM_BASE` | `true` sets `base-commit` to the merge-base of the PR's base branch and head (compare API) instead of the parent of the PR's first commit | No | `false` |
 
 *Required when running locally, automatically available in GitHub Actions context
 
@@ -52,7 +53,7 @@ The script outputs the following values to `$GITHUB_OUTPUT` (GitHub Actions) or 
 
 | Output | Description |
 |--------|-------------|
-| `base-commit` | Base commit SHA (parent of first PR commit) |
+| `base-commit` | Base commit SHA (parent of first PR commit, or the merge-base when `CHANGED_FILES_FROM_BASE` is `true`) |
 | `previous-commit` | Last commit before automation commits, or base if none |
 | `first-commit` | First commit in the PR |
 | `last-commit` | Last commit authored by automation user (empty if none) |
