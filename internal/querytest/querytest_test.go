@@ -1432,6 +1432,8 @@ func TestToSIBytes(t *testing.T) {
 	}
 }
 
+// TestTestQueriesHandlesResponseErrors verifies the defensive guard for a 200 response
+// with top-level errors; Grafana currently returns HTTP 400 for query errors.
 func TestTestQueriesHandlesResponseErrors(t *testing.T) {
 	t.Setenv("INTEGRATOR_GRAFANA_SA_TOKEN", "local-fixture")
 	defaults := model.ConfigBlock{
