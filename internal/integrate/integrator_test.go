@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/grafana/sigma-rule-deployment/internal/model"
 	"github.com/grafana/sigma-rule-deployment/shared"
+	prommodel "github.com/prometheus/common/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -569,7 +570,7 @@ func TestConvertToAlert(t *testing.T) {
 			wantNotificationSettings: nil,
 		},
 		{
-			name:    "skip unchanged queries when contact_point also matches",
+			name:    "skip unchanged queries when contact_point matches receiver despite extra notification settings",
 			queries: []string{`{job=".+"} | json | test="true"`},
 			titles:  "New Alert Rule Title",
 			convConfig: model.NamedConfigBlock{
@@ -579,9 +580,14 @@ func TestConvertToAlert(t *testing.T) {
 				},
 			},
 			rule: &model.ProvisionedAlertRule{
-				UID:                  "5c1c217a",
-				Title:                "Unchanged Alert Rule",
-				NotificationSettings: &model.AlertRuleNotificationSettings{Receiver: "security-slack"},
+				UID:   "5c1c217a",
+				Title: "Unchanged Alert Rule",
+				NotificationSettings: &model.AlertRuleNotificationSettings{
+					Receiver:          "security-slack",
+					GroupBy:           []string{"alertname", "grafana_folder"},
+					RepeatInterval:    new(prommodel.Duration(4 * time.Hour)),
+					MuteTimeIntervals: []string{"Weekends"},
+				},
 				Data: []model.AlertQuery{
 					{
 						Model: json.RawMessage(`{"refId":"A0","datasource":{"type":"loki","uid":"nil"},"hide":false,"expr":"sum(count_over_time({job=\".+\"} | json | test=\"true\"[$__auto]))","queryType":"instant","editorMode":"code"}`),
@@ -595,9 +601,122 @@ func TestConvertToAlert(t *testing.T) {
 				},
 			},
 			wantUnchanged: true,
+			wantNotificationSettings: &model.AlertRuleNotificationSettings{
+				Receiver:          "security-slack",
+				GroupBy:           []string{"alertname", "grafana_folder"},
+				RepeatInterval:    new(prommodel.Duration(4 * time.Hour)),
+				MuteTimeIntervals: []string{"Weekends"},
+			},
 		},
 		{
-			name:    "update rule when contact_point changes even if queries are unchanged",
+			name:    "skip unchanged queries and keep existing notification_settings when contact_point is unset",
+			queries: []string{`{job=".+"} | json | test="true"`},
+			titles:  "New Alert Rule Title",
+			convConfig: model.NamedConfigBlock{
+				Name: "conv",
+				ConfigBlock: model.ConfigBlock{
+					Conversion: model.ConversionConfig{Target: "loki"},
+					Integration: model.IntegrationConfig{
+						DataSource: "nil",
+						RuleGroup:  "Every 5 Minutes",
+						TimeWindow: "5m",
+					},
+				},
+			},
+			rule: &model.ProvisionedAlertRule{
+				UID:   "5c1c217a",
+				Title: "Unchanged Alert Rule",
+				NotificationSettings: &model.AlertRuleNotificationSettings{
+					Receiver:       "oncall",
+					GroupBy:        []string{"alertname"},
+					RepeatInterval: new(prommodel.Duration(4 * time.Hour)),
+				},
+				Data: []model.AlertQuery{
+					{
+						Model: json.RawMessage(`{"refId":"A0","datasource":{"type":"loki","uid":"nil"},"hide":false,"expr":"sum(count_over_time({job=\".+\"} | json | test=\"true\"[$__auto]))","queryType":"instant","editorMode":"code"}`),
+					},
+					{
+						Model: json.RawMessage(`{"refId":"B","hide":false,"type":"math","datasource":{"uid":"__expr__","type":"__expr__"},"expression":"${A0}"}`),
+					},
+					{
+						Model: json.RawMessage(`{"refId":"C","hide":false,"type":"threshold","datasource":{"uid":"__expr__","type":"__expr__"},"conditions":[{"type":"query","evaluator":{"params":[0],"type":"gt"},"operator":{"type":"and"},"query":{"params":["C"]},"reducer":{"params":[],"type":"last"}}],"expression":"B"}`),
+					},
+				},
+			},
+			wantUnchanged: true,
+			wantNotificationSettings: &model.AlertRuleNotificationSettings{
+				Receiver:       "oncall",
+				GroupBy:        []string{"alertname"},
+				RepeatInterval: new(prommodel.Duration(4 * time.Hour)),
+			},
+		},
+		{
+			name:    "preserve existing notification_settings when queries change and contact_point is unset",
+			queries: []string{"{job=`.+`} | json | test=`updated`"},
+			titles:  "Query Updated Rule",
+			rule: &model.ProvisionedAlertRule{
+				UID: "5c1c217a",
+				NotificationSettings: &model.AlertRuleNotificationSettings{
+					Receiver:          "oncall",
+					GroupBy:           []string{"alertname"},
+					RepeatInterval:    new(prommodel.Duration(4 * time.Hour)),
+					MuteTimeIntervals: []string{"Maintenance"},
+				},
+			},
+			convObject: model.ConversionOutput{InputFile: "test_sigma_rule.yml", Rules: []model.SigmaRule{{Level: "medium"}}},
+			convConfig: model.NamedConfigBlock{
+				Name: "conv",
+				ConfigBlock: model.ConfigBlock{
+					Conversion:  model.ConversionConfig{Target: "loki"},
+					Integration: model.IntegrationConfig{DataSource: "my_data_source", RuleGroup: "Every 5 Minutes", TimeWindow: "5m"},
+				},
+			},
+			wantQueryText: "sum(count_over_time({job=`.+`} | json | test=`updated`[$__auto]))",
+			wantDuration:  model.Duration(300 * time.Second),
+			wantNotificationSettings: &model.AlertRuleNotificationSettings{
+				Receiver:          "oncall",
+				GroupBy:           []string{"alertname"},
+				RepeatInterval:    new(prommodel.Duration(4 * time.Hour)),
+				MuteTimeIntervals: []string{"Maintenance"},
+			},
+		},
+		{
+			name:    "preserve extra notification_settings when queries change and contact_point matches",
+			queries: []string{"{job=`.+`} | json | test=`updated`"},
+			titles:  "Query Updated With Matching Contact Point",
+			rule: &model.ProvisionedAlertRule{
+				UID: "5c1c217a",
+				NotificationSettings: &model.AlertRuleNotificationSettings{
+					Receiver:          "oncall",
+					GroupBy:           []string{"alertname"},
+					RepeatInterval:    new(prommodel.Duration(4 * time.Hour)),
+					MuteTimeIntervals: []string{"Maintenance"},
+				},
+			},
+			convObject: model.ConversionOutput{InputFile: "test_sigma_rule.yml", Rules: []model.SigmaRule{{Level: "medium"}}},
+			convConfig: model.NamedConfigBlock{
+				Name: "conv",
+				ConfigBlock: model.ConfigBlock{
+					Conversion: model.ConversionConfig{Target: "loki"},
+					Integration: model.IntegrationConfig{
+						DataSource:   "my_data_source",
+						RuleGroup:    "Every 5 Minutes",
+						TimeWindow:   "5m",
+						ContactPoint: new("oncall"),
+					},
+				},
+			},
+			wantQueryText: "sum(count_over_time({job=`.+`} | json | test=`updated`[$__auto]))",
+			wantDuration:  model.Duration(300 * time.Second),
+			wantNotificationSettings: &model.AlertRuleNotificationSettings{
+				Receiver:          "oncall",
+				GroupBy:           []string{"alertname"},
+				RepeatInterval:    new(prommodel.Duration(4 * time.Hour)),
+				MuteTimeIntervals: []string{"Maintenance"},
+			},
+		},
+		{
+			name:    "update receiver and preserve extra notification_settings when contact_point changes",
 			queries: []string{`{job=".+"} | json | test="true"`},
 			titles:  "Updated Contact Point Rule",
 			convConfig: model.NamedConfigBlock{
@@ -613,9 +732,14 @@ func TestConvertToAlert(t *testing.T) {
 				},
 			},
 			rule: &model.ProvisionedAlertRule{
-				UID:                  "5c1c217a",
-				Title:                "Old Alert Rule",
-				NotificationSettings: &model.AlertRuleNotificationSettings{Receiver: "old-receiver"},
+				UID:   "5c1c217a",
+				Title: "Old Alert Rule",
+				NotificationSettings: &model.AlertRuleNotificationSettings{
+					Receiver:          "old-receiver",
+					GroupBy:           []string{"alertname", "grafana_folder"},
+					RepeatInterval:    new(prommodel.Duration(4 * time.Hour)),
+					MuteTimeIntervals: []string{"Weekends"},
+				},
 				Data: []model.AlertQuery{
 					{
 						Model: json.RawMessage(`{"refId":"A0","datasource":{"type":"loki","uid":"nil"},"hide":false,"expr":"sum(count_over_time({job=\".+\"} | json | test=\"true\"[$__auto]))","queryType":"instant","editorMode":"code"}`),
@@ -628,29 +752,38 @@ func TestConvertToAlert(t *testing.T) {
 					},
 				},
 			},
-			wantQueryText:            `sum(count_over_time({job=\".+\"} | json | test=\"true\"[$__auto]))`,
-			wantDuration:             model.Duration(5 * time.Minute),
-			wantNotificationSettings: &model.AlertRuleNotificationSettings{Receiver: "new-receiver"},
+			wantQueryText: `sum(count_over_time({job=\".+\"} | json | test=\"true\"[$__auto]))`,
+			wantDuration:  model.Duration(5 * time.Minute),
+			wantNotificationSettings: &model.AlertRuleNotificationSettings{
+				Receiver:          "new-receiver",
+				GroupBy:           []string{"alertname", "grafana_folder"},
+				RepeatInterval:    new(prommodel.Duration(4 * time.Hour)),
+				MuteTimeIntervals: []string{"Weekends"},
+			},
 		},
 		{
-			name:    "update rule when contact_point is removed even if queries are unchanged",
+			name:    "clear existing notification_settings when contact_point is explicitly empty",
 			queries: []string{`{job=".+"} | json | test="true"`},
-			titles:  "Removed Contact Point Rule",
+			titles:  "Cleared Contact Point Rule",
 			convConfig: model.NamedConfigBlock{
 				Name: "conv",
 				ConfigBlock: model.ConfigBlock{
 					Conversion: model.ConversionConfig{Target: "loki"},
 					Integration: model.IntegrationConfig{
-						DataSource: "nil",
-						RuleGroup:  "Every 5 Minutes",
-						TimeWindow: "5m",
+						DataSource:   "nil",
+						RuleGroup:    "Every 5 Minutes",
+						TimeWindow:   "5m",
+						ContactPoint: new(""),
 					},
 				},
 			},
 			rule: &model.ProvisionedAlertRule{
-				UID:                  "5c1c217a",
-				Title:                "Old Alert Rule",
-				NotificationSettings: &model.AlertRuleNotificationSettings{Receiver: "old-receiver"},
+				UID:   "5c1c217a",
+				Title: "Old Alert Rule",
+				NotificationSettings: &model.AlertRuleNotificationSettings{
+					Receiver: "old-receiver",
+					GroupBy:  []string{"alertname"},
+				},
 				Data: []model.AlertQuery{
 					{
 						Model: json.RawMessage(`{"refId":"A0","datasource":{"type":"loki","uid":"nil"},"hide":false,"expr":"sum(count_over_time({job=\".+\"} | json | test=\"true\"[$__auto]))","queryType":"instant","editorMode":"code"}`),
@@ -717,6 +850,9 @@ func TestConvertToAlert(t *testing.T) {
 				if tt.wantUnchanged {
 					// The rule should not be changed as the generated alert rule was identical
 					assert.NotEqual(t, tt.titles, tt.rule.Title)
+					if tt.wantNotificationSettings != nil {
+						assert.Equal(t, tt.wantNotificationSettings, tt.rule.NotificationSettings)
+					}
 				} else {
 					assert.Contains(t, string(tt.rule.Data[0].Model), tt.wantQueryText)
 					assert.Equal(t, tt.wantDuration, tt.rule.Data[0].RelativeTimeRange.From)

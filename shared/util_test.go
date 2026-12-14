@@ -60,17 +60,21 @@ func TestGetConfigStringPtr(t *testing.T) {
 		config     *string
 		defaultVal *string
 		want       string
+		wantSet    bool
 	}{
-		{"both unset", nil, nil, ""},
-		{"default only", nil, new("default-cp"), "default-cp"},
-		{"default empty", nil, new(""), ""},
-		{"config over unset default", new("custom-cp"), nil, "custom-cp"},
-		{"config overrides default", new("custom-cp"), new("default-cp"), "custom-cp"},
-		{"config empty clears default", new(""), new("default-cp"), ""},
+		{"both unset", nil, nil, "", false},
+		{"default only", nil, new("default-cp"), "default-cp", true},
+		{"default empty", nil, new(""), "", true},
+		{"config empty over unset default", new(""), nil, "", true},
+		{"config over unset default", new("custom-cp"), nil, "custom-cp", true},
+		{"config overrides default", new("custom-cp"), new("default-cp"), "custom-cp", true},
+		{"config empty clears default", new(""), new("default-cp"), "", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, GetConfigStringPtr(tt.config, tt.defaultVal))
+			got, ok := GetConfigStringPtr(tt.config, tt.defaultVal)
+			assert.Equal(t, tt.want, got)
+			assert.Equal(t, tt.wantSet, ok)
 		})
 	}
 }

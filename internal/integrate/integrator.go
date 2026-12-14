@@ -9,7 +9,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"text/template"
 	"time"
@@ -732,6 +731,48 @@ func validateAlertDestinations(config model.Configuration) error {
 	return nil
 }
 
+// notificationReceiver returns the receiver name from ns, or "" when ns is nil.
+func notificationReceiver(ns *model.AlertRuleNotificationSettings) string {
+	if ns == nil {
+		return ""
+	}
+	return ns.Receiver
+}
+
+// contactPointMatches reports whether existing notification settings already match the
+// resolved contact_point setting.
+// When contact_point is unset, existing settings stay unchanged and always match.
+// When contact_point is explicitly "", only nil settings match.
+// When contact_point is non-empty, only Receiver is compared so other fields stay intact.
+func contactPointMatches(existing *model.AlertRuleNotificationSettings, contactPoint string, set bool) bool {
+	if !set {
+		return true
+	}
+	if contactPoint == "" {
+		return existing == nil
+	}
+	return notificationReceiver(existing) == contactPoint
+}
+
+// applyContactPoint returns the updated notification settings for a rule.
+// When contact_point is unset, existing settings stay unchanged.
+// When contact_point is explicitly "", notification settings are cleared (nil).
+// When contact_point is non-empty, existing settings are copied and only Receiver changes.
+func applyContactPoint(existing *model.AlertRuleNotificationSettings, contactPoint string, set bool) *model.AlertRuleNotificationSettings {
+	if !set {
+		return existing
+	}
+	if contactPoint == "" {
+		return nil
+	}
+	var updated model.AlertRuleNotificationSettings
+	if existing != nil {
+		updated = *existing
+	}
+	updated.Receiver = contactPoint
+	return &updated
+}
+
 func (i *Integrator) ConvertToAlert(rule *model.ProvisionedAlertRule, queries []string, titles string, cfg model.NamedConfigBlock, conversionFile string, integrateFile string, conversionObject model.ConversionOutput) error {
 	datasource := shared.GetConfigValue(cfg.Integration.DataSource, i.config.Defaults.Integration.DataSource, "nil")
 	timewindow := shared.GetConfigValue(cfg.Integration.TimeWindow, i.config.Defaults.Integration.TimeWindow, "5m")
@@ -796,21 +837,15 @@ func (i *Integrator) ConvertToAlert(rule *model.ProvisionedAlertRule, queries []
 		},
 	)
 
-	contactPoint := shared.GetConfigStringPtr(cfg.Integration.ContactPoint, i.config.Defaults.Integration.ContactPoint)
-	var notificationSettings *model.AlertRuleNotificationSettings
-	if contactPoint != "" {
-		notificationSettings = &model.AlertRuleNotificationSettings{
-			Receiver: contactPoint,
-		}
-	}
+	contactPoint, contactPointSet := shared.GetConfigStringPtr(cfg.Integration.ContactPoint, i.config.Defaults.Integration.ContactPoint)
 
-	if len(queryData) == len(rule.Data) && reflect.DeepEqual(rule.NotificationSettings, notificationSettings) {
+	if len(queryData) == len(rule.Data) && contactPointMatches(rule.NotificationSettings, contactPoint, contactPointSet) {
 		for qIdx, query := range queryData {
 			if !bytes.Equal(query.Model, rule.Data[qIdx].Model) {
 				break
 			}
 			if qIdx == len(queryData)-1 {
-				// if we get here, all the queries and notification settings are the same, no need to update the rule
+				// All queries and the configured contact point match, so skip the update.
 				fmt.Printf("No changes to the relevant alert rule, skipping\n")
 				return nil
 			}
@@ -826,7 +861,7 @@ func (i *Integrator) ConvertToAlert(rule *model.ProvisionedAlertRule, queries []
 	rule.ExecErrState = model.OkErrState
 	rule.Title = titles
 	rule.Condition = "C"
-	rule.NotificationSettings = notificationSettings
+	rule.NotificationSettings = applyContactPoint(rule.NotificationSettings, contactPoint, contactPointSet)
 
 	// Add annotations for context
 	if rule.Annotations == nil {

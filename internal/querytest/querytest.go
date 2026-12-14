@@ -59,6 +59,9 @@ func (qt *QueryTester) Run() error {
 	if err := qt.validateTokens(); err != nil {
 		return err
 	}
+	if err := qt.validateContactPoints(); err != nil {
+		return err
+	}
 	fmt.Println("Testing queries against the datasource")
 	queryTestResults := make(map[string][]model.QueryTestResult, len(qt.testFiles))
 

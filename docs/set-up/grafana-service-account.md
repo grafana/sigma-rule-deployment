@@ -19,7 +19,7 @@ Create a service account in Grafana and give it the permissions the Actions need
    - **Data sources: Reader**
 1. Add a token to the service account and copy it.
 
-The deploy stage needs the four alerting roles. Don't confuse **Write via Provisioning API** with **Read via Provisioning API + Export Secrets**: the latter is read-only. Earlier versions of this page called the write role **Access to alert rules provisioning API**. The integrate stage needs only **Data sources: Reader**, and only when query testing is on. If you want separate tokens for each stage, you can split the roles that way.
+The deploy stage needs the four alerting roles. Don't confuse **Write via Provisioning API** with **Read via Provisioning API + Export Secrets**: the latter is read-only. Earlier versions of this page called the write role **Access to alert rules provisioning API**. The integrate stage needs **Data sources: Reader** when query testing is on. If a configuration also sets `contact_point`, the integrate stage checks that the contact point exists in Grafana. That check needs **Alerting: Contact Point Reader** when you use a separate token for the integrate stage. **Alerting: Write via Provisioning API** already grants read access when you use one token for both stages. If you want separate tokens for each stage, you can split the roles that way.
 
 ![Selecting the roles for the service account](../../assets/ServiceAccountRoles.png "Service account roles")
 
