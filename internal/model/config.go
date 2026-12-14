@@ -83,6 +83,9 @@ type IntegrationConfig struct {
 	RuleGroup  string `yaml:"rule_group"`
 	TimeWindow string `yaml:"time_window"`
 	Lookback   string `yaml:"lookback"`
+	// Name of a Grafana contact point to send notifications to directly, bypassing notification policies.
+	// Pointer so that a configuration can set "" to clear a default contact point and use notification policies instead.
+	ContactPoint *string `yaml:"contact_point,omitempty"`
 	// Use a sprintf format string to populate a bespoke query model
 	// refID, datasource, query
 	QueryModel string `yaml:"query_model,omitempty"`

@@ -66,10 +66,22 @@ def test_minimal_config_is_valid() -> None:
         with_changes(defaults={"conversion": {"unsupported": "ignore"}}),  # must be skip or fail
         with_changes(defaults={"conversion": {"skip_unsupported": True}}),  # replaced by unsupported
         with_changes(defaults={"integration": {"data_source_type": 1}}),
+        with_conversion(contact_point="security-slack"),  # belongs under integration
+        with_changes(defaults={"integration": {"contact_point": 1}}),
     ],
 )
 def test_unknown_or_mistyped_settings_are_rejected(config: dict[str, Any]) -> None:
     assert not VALIDATOR.is_valid(config)
+
+
+@pytest.mark.parametrize("contact_point", ["grafana-default-email", "Security Slack", ""])
+def test_contact_point_is_accepted_under_integration(contact_point: str) -> None:
+    assert VALIDATOR.is_valid(
+        with_changes(defaults={"integration": {"contact_point": contact_point}})
+    )
+    config = copy.deepcopy(BASE)
+    config["configurations"][0]["integration"] = {"contact_point": contact_point}
+    assert VALIDATOR.is_valid(config)
 
 
 def test_every_conversion_setting_is_accepted() -> None:

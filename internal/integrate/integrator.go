@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"text/template"
 	"time"
@@ -795,13 +796,21 @@ func (i *Integrator) ConvertToAlert(rule *model.ProvisionedAlertRule, queries []
 		},
 	)
 
-	if len(queryData) == len(rule.Data) {
+	contactPoint := shared.GetConfigStringPtr(cfg.Integration.ContactPoint, i.config.Defaults.Integration.ContactPoint)
+	var notificationSettings *model.AlertRuleNotificationSettings
+	if contactPoint != "" {
+		notificationSettings = &model.AlertRuleNotificationSettings{
+			Receiver: contactPoint,
+		}
+	}
+
+	if len(queryData) == len(rule.Data) && reflect.DeepEqual(rule.NotificationSettings, notificationSettings) {
 		for qIdx, query := range queryData {
 			if !bytes.Equal(query.Model, rule.Data[qIdx].Model) {
 				break
 			}
 			if qIdx == len(queryData)-1 {
-				// if we get here, all the queries are the same, no need to update the rule
+				// if we get here, all the queries and notification settings are the same, no need to update the rule
 				fmt.Printf("No changes to the relevant alert rule, skipping\n")
 				return nil
 			}
@@ -817,6 +826,7 @@ func (i *Integrator) ConvertToAlert(rule *model.ProvisionedAlertRule, queries []
 	rule.ExecErrState = model.OkErrState
 	rule.Title = titles
 	rule.Condition = "C"
+	rule.NotificationSettings = notificationSettings
 
 	// Add annotations for context
 	if rule.Annotations == nil {
