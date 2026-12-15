@@ -54,6 +54,31 @@ func TestGetConfigBool(t *testing.T) {
 	}
 }
 
+func TestGetConfigStringPtr(t *testing.T) {
+	tests := []struct {
+		name       string
+		config     *string
+		defaultVal *string
+		want       string
+		wantSet    bool
+	}{
+		{"both unset", nil, nil, "", false},
+		{"default only", nil, new("default-cp"), "default-cp", true},
+		{"default empty", nil, new(""), "", true},
+		{"config empty over unset default", new(""), nil, "", true},
+		{"config over unset default", new("custom-cp"), nil, "custom-cp", true},
+		{"config overrides default", new("custom-cp"), new("default-cp"), "custom-cp", true},
+		{"config empty clears default", new(""), new("default-cp"), "", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := GetConfigStringPtr(tt.config, tt.defaultVal)
+			assert.Equal(t, tt.want, got)
+			assert.Equal(t, tt.wantSet, ok)
+		})
+	}
+}
+
 func TestParseDuration(t *testing.T) {
 	const day = 24 * time.Hour
 	valid := map[string]time.Duration{

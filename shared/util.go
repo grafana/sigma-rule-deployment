@@ -102,6 +102,19 @@ func GetConfigValue(config, defaultConf, def string) string {
 	return def
 }
 
+// GetConfigStringPtr returns the resolved value and true if config or defaultConf is set,
+// or ("", false) when neither is set.
+// An explicit empty string in config overrides a non-empty defaultConf and returns ("", true).
+func GetConfigStringPtr(config, defaultConf *string) (string, bool) {
+	if config != nil {
+		return *config, true
+	}
+	if defaultConf != nil {
+		return *defaultConf, true
+	}
+	return "", false
+}
+
 // GetConfigBool returns config if it is set, otherwise defaultConf if it is set, otherwise false.
 // A set false in config overrides a true defaultConf.
 func GetConfigBool(config, defaultConf *bool) bool {
