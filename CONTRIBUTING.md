@@ -25,8 +25,21 @@ The `license/cla` check is required, so a pull request can't be merged until eve
 it has signed.
 
 You only sign once for this repository. If a pull request has commits from more than one
-author, each author needs to sign. Signing a Git commit with GPG, SSH or S/MIME is a separate
-step and does not accept the CLA.
+author, each author needs to sign. [Signing your commits](#signed-commits) is a separate step
+and does not accept the CLA.
+
+## Signed commits
+
+Every commit you push to this repository must have a verified signature. A repository rule
+applies to all branches, so GitHub rejects a push that contains an unsigned commit.
+
+To set this up, sign your commits with a GPG, SSH or S/MIME key and add the public key to your
+GitHub account. See GitHub's guide to
+[commit signature verification](https://docs.github.com/en/authentication/managing-commit-signature-verification/about-commit-signature-verification).
+Once a key is configured, `git config commit.gpgsign true` signs every commit by default.
+
+If you already pushed unsigned commits, re-sign them and force-push your branch, for example
+`git rebase --exec 'git commit --amend --no-edit -S' origin/main`.
 
 ## Repository layout
 
