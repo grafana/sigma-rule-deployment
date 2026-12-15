@@ -30,8 +30,9 @@ and does not accept the CLA.
 
 ## Signed commits
 
-Every commit you push to this repository must have a verified signature. A repository rule
-applies to all branches, so GitHub rejects a push that contains an unsigned commit.
+Every commit you push to this repository must have a verified signature. The Grafana
+organization enforces this on all branches, so GitHub rejects a push that contains an unsigned
+commit.
 
 To set this up, sign your commits with a GPG, SSH or S/MIME key and add the public key to your
 GitHub account. See GitHub's guide to
