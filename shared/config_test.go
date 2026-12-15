@@ -94,3 +94,33 @@ func TestLoadConfigFromFile_EmptyTemplateMapIsNotNil(t *testing.T) {
 	assert.Empty(t, cfg.Configurations[0].Integration.TemplateLabels)
 	assert.Nil(t, cfg.Configurations[1].Integration.TemplateLabels)
 }
+
+func TestLoadConfigFromFile_ContactPoint(t *testing.T) {
+	path := writeConfigFile(t, `version: 2
+defaults:
+  integration:
+    contact_point: default-receiver
+configurations:
+  - name: override
+    integration:
+      contact_point: custom-receiver
+  - name: clear
+    integration:
+      contact_point: ""
+  - name: inherit
+`)
+	cfg, err := LoadConfigFromFile(path)
+	require.NoError(t, err)
+	require.Len(t, cfg.Configurations, 3)
+
+	require.NotNil(t, cfg.Defaults.Integration.ContactPoint)
+	assert.Equal(t, "default-receiver", *cfg.Defaults.Integration.ContactPoint)
+
+	require.NotNil(t, cfg.Configurations[0].Integration.ContactPoint)
+	assert.Equal(t, "custom-receiver", *cfg.Configurations[0].Integration.ContactPoint)
+
+	require.NotNil(t, cfg.Configurations[1].Integration.ContactPoint)
+	assert.Empty(t, *cfg.Configurations[1].Integration.ContactPoint)
+
+	assert.Nil(t, cfg.Configurations[2].Integration.ContactPoint)
+}

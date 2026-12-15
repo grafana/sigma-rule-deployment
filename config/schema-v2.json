@@ -315,6 +315,14 @@
                         "Every 6 Hours"
                     ]
                 },
+                "contact_point": {
+                    "type": "string",
+                    "description": "Name of a Grafana contact point to send notifications to directly, overriding notification policies. Updates only notification_settings.receiver and preserves other notification settings. Leave unset to keep existing notification_settings unchanged, or set to an empty string to clear notification_settings and use notification policies",
+                    "examples": [
+                        "grafana-default-email",
+                        "security-slack"
+                    ]
+                },
                 "time_window": {
                     "$ref": "#/$defs/timeWindow",
                     "description": "Query lookback window and rule group evaluation interval; defaults to 5m when unset",

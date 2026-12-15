@@ -59,6 +59,9 @@ func (qt *QueryTester) Run() error {
 	if err := qt.validateTokens(); err != nil {
 		return err
 	}
+	if err := qt.validateContactPoints(); err != nil {
+		return err
+	}
 	fmt.Println("Testing queries against the datasource")
 	queryTestResults := make(map[string][]model.QueryTestResult, len(qt.testFiles))
 
@@ -337,6 +340,11 @@ func (qt *QueryTester) TestQueries(queries map[string]string, cfg model.NamedCon
 			}
 
 			queryResults = append(queryResults, result)
+			// Grafana currently returns HTTP 400 for query errors (handled in integrate.TestQuery).
+			// Guard against a 200 response with top-level errors in case that behaviour ever changes.
+			if !continueOnQueryTestingErrors && len(result.Stats.Errors) > 0 {
+				return queryResults, fmt.Errorf("error testing query %s: %s", query, strings.Join(result.Stats.Errors, "; "))
+			}
 		}
 	}
 

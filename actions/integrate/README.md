@@ -83,6 +83,7 @@ jobs:
    - Alert conditions and thresholds
    - Rule metadata (title, description, severity, etc.)
 6. **Query Testing** (Optional): If `grafana_sa_token` is provided:
+   - Checks that any configured `contact_point` exists on each target Grafana instance
    - Tests queries against the configured data source
    - Validates query execution and results
    - Reports any query errors or issues

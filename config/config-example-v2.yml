@@ -24,6 +24,7 @@ defaults:
     # data_source_type: elasticsearch # The data source plugin type, to select a built-in query model. Defaults to the conversion target
     rule_group: Every 5 Minutes
     time_window: 5m # Query window and rule group evaluation interval; defaults to 5m when unset
+    # contact_point: grafana-default-email # Optional contact point name to send notifications to directly, overriding notification policies
     folder_id: XXXX
     org_id: 1
     test_queries: true # Whether to test the queries against the datasource
