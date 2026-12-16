@@ -4,6 +4,44 @@ Thanks for contributing! This document covers local development on **this** repo
 the Action suite itself. If you're looking to _use_ the Actions in your own rule repo,
 see the [documentation](docs/README.md) instead.
 
+## Contributor License Agreement
+
+Before we can merge your first pull request, you need to accept the
+[Grafana Labs Contributor License Agreement (CLA)](https://grafana.com/docs/grafana/latest/developer-resources/contribute/cla/).
+It is a legal agreement that lets us use and distribute your contribution, and you keep the
+copyright to your work.
+
+Signing is part of the pull request flow:
+
+1. Open your pull request.
+2. CLA Assistant adds a `license/cla` check to it. If you haven't signed yet, the check is
+   pending and links to the signing page.
+3. Follow the **Details** link next to `license/cla`, sign in with GitHub, and accept the
+   agreement. You can also sign at <https://cla-assistant.io/grafana/sigma-rule-deployment>.
+4. The check updates to passing, usually within a minute. If it doesn't, comment on your pull
+   request and a maintainer will trigger a recheck.
+
+The `license/cla` check is required, so a pull request can't be merged until every author on
+it has signed.
+
+You only sign once for this repository. If a pull request has commits from more than one
+author, each author needs to sign. [Signing your commits](#signed-commits) is a separate step
+and does not accept the CLA.
+
+## Signed commits
+
+Every commit you push to this repository must have a verified signature. The Grafana
+organization enforces this on all branches, so GitHub rejects a push that contains an unsigned
+commit.
+
+To set this up, sign your commits with a GPG, SSH or S/MIME key and add the public key to your
+GitHub account. See GitHub's guide to
+[commit signature verification](https://docs.github.com/en/authentication/managing-commit-signature-verification/about-commit-signature-verification).
+Once a key is configured, `git config commit.gpgsign true` signs every commit by default.
+
+If you already pushed unsigned commits, re-sign them and force-push your branch, for example
+`git rebase --exec 'git commit --amend --no-edit -S' origin/main`.
+
 ## Repository layout
 
 This repo ships one Docker image containing two runtimes, plus a set of thin composite
