@@ -23,7 +23,8 @@ defaults:
     data_source: grafanacloud-logs # The UID of a data source
     # data_source_type: elasticsearch # The data source plugin type, to select a built-in query model. Defaults to the conversion target
     rule_group: Every 5 Minutes
-    time_window: 5m # Query window and rule group evaluation interval; defaults to 5m when unset
+    time_window: 5m # How far back each query looks; defaults to 5m when unset
+    # evaluation_interval: 5m # How often the rule group is evaluated; defaults to time_window when unset
     # contact_point: grafana-default-email # Optional contact point name to send notifications to directly, overriding notification policies
     folder_id: XXXX
     org_id: 1

@@ -239,6 +239,66 @@ func TestConvertToAlert(t *testing.T) {
 			wantError:     false,
 		},
 		{
+			name:    "evaluation interval does not change the query time window",
+			queries: []string{"DO MY QUERY"},
+			titles:  "Alert Rule with evaluation interval",
+			rule:    &model.ProvisionedAlertRule{UID: "9d3e4f10"},
+			convConfig: model.NamedConfigBlock{
+				Name: "conv",
+				ConfigBlock: model.ConfigBlock{
+					Conversion:  model.ConversionConfig{Target: "generic"},
+					Integration: model.IntegrationConfig{DataSource: "generic_uid", RuleGroup: "Every 1 Minute", TimeWindow: "30m", EvaluationInterval: "1m"},
+				},
+			},
+			wantQueryText: `"DO MY QUERY"`,
+			wantDuration:  model.Duration(30 * time.Minute),
+			wantError:     false,
+		},
+		{
+			name:    "evaluation interval longer than the time window is allowed, with a warning",
+			queries: []string{"DO MY QUERY"},
+			titles:  "Alert Rule with sparse evaluation",
+			rule:    &model.ProvisionedAlertRule{UID: "9d3e4f11"},
+			convConfig: model.NamedConfigBlock{
+				Name: "conv",
+				ConfigBlock: model.ConfigBlock{
+					Conversion:  model.ConversionConfig{Target: "generic"},
+					Integration: model.IntegrationConfig{DataSource: "generic_uid", RuleGroup: "Every 1 Hour", TimeWindow: "5m", EvaluationInterval: "1h"},
+				},
+			},
+			wantQueryText: `"DO MY QUERY"`,
+			wantDuration:  model.Duration(5 * time.Minute),
+			wantError:     false,
+		},
+		{
+			name:    "invalid evaluation interval",
+			queries: []string{"DO MY QUERY"},
+			titles:  "Alert Rule with bad interval",
+			rule:    &model.ProvisionedAlertRule{UID: "9d3e4f12"},
+			convConfig: model.NamedConfigBlock{
+				Name: "conv",
+				ConfigBlock: model.ConfigBlock{
+					Conversion:  model.ConversionConfig{Target: "generic"},
+					Integration: model.IntegrationConfig{DataSource: "generic_uid", RuleGroup: "g", EvaluationInterval: "soon"},
+				},
+			},
+			wantError: true,
+		},
+		{
+			name:    "zero evaluation interval",
+			queries: []string{"DO MY QUERY"},
+			titles:  "Alert Rule with zero interval",
+			rule:    &model.ProvisionedAlertRule{UID: "9d3e4f13"},
+			convConfig: model.NamedConfigBlock{
+				Name: "conv",
+				ConfigBlock: model.ConfigBlock{
+					Conversion:  model.ConversionConfig{Target: "generic"},
+					Integration: model.IntegrationConfig{DataSource: "generic_uid", RuleGroup: "g", EvaluationInterval: "0s"},
+				},
+			},
+			wantError: true,
+		},
+		{
 			name:    "valid query with lookback",
 			queries: []string{"{job=`.+`} | json | test=`true`"},
 			titles:  "Alert Rule with Lookback",

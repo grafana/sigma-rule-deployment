@@ -81,8 +81,11 @@ type IntegrationConfig struct {
 	DataSource     string `yaml:"data_source"` // the UID of the data source
 	// Grafana alerting settings
 	RuleGroup  string `yaml:"rule_group"`
-	TimeWindow string `yaml:"time_window"`
+	TimeWindow string `yaml:"time_window"` // how far back each query looks
 	Lookback   string `yaml:"lookback"`
+	// How often the rule group is evaluated. When unset in the configuration and in defaults, it
+	// follows time_window (see shared.EvaluationInterval)
+	EvaluationInterval string `yaml:"evaluation_interval,omitempty"`
 	// Name of a Grafana contact point to send notifications to directly, instead of notification policies.
 	// Pointer so unset leaves existing notification_settings unchanged, while "" clears notification_settings.
 	ContactPoint *string `yaml:"contact_point,omitempty"`

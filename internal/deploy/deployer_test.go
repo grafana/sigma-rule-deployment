@@ -1627,7 +1627,58 @@ func TestLoadConfigRuleGroupIntervalsAreKeyedByFolder(t *testing.T) {
 
 		d := NewDeployer()
 		err := d.LoadConfig(context.Background())
-		assert.ErrorContains(t, err, "time window for rule group shared in folder folder-a is different")
+		assert.ErrorContains(t, err, "evaluation interval for rule group shared in folder folder-a is different")
+	})
+}
+
+func TestLoadConfigEvaluationIntervalIsSeparateFromTimeWindow(t *testing.T) {
+	const header = "version: 2\nfolders:\n  deployment_path: \"./deployments\"\n" +
+		"defaults:\n  integration:\n    folder_id: f\n    org_id: 1\n%s" +
+		"  deployment:\n    grafana_instance: https://myinstance.grafana.com\n"
+
+	tests := []struct {
+		name     string
+		defaults string
+		configs  string
+		want     map[ruleGroup]int64
+	}{
+		{
+			name:    "evaluation_interval overrides time_window",
+			configs: "  - name: a\n    integration:\n      rule_group: g\n      time_window: 30m\n      evaluation_interval: 5m\n",
+			want:    map[ruleGroup]int64{{folderUID: "f", name: "g"}: 300},
+		},
+		{
+			name:    "interval follows time_window when evaluation_interval is unset",
+			configs: "  - name: a\n    integration:\n      rule_group: g\n      time_window: 30m\n",
+			want:    map[ruleGroup]int64{{folderUID: "f", name: "g"}: 1800},
+		},
+		{
+			name:     "default evaluation_interval beats a configuration's time_window",
+			defaults: "    evaluation_interval: 1m\n",
+			configs:  "  - name: a\n    integration:\n      rule_group: g\n      time_window: 30m\n",
+			want:     map[ruleGroup]int64{{folderUID: "f", name: "g"}: 60},
+		},
+		{
+			name:     "configuration evaluation_interval beats the default",
+			defaults: "    evaluation_interval: 1m\n",
+			configs:  "  - name: a\n    integration:\n      rule_group: g\n      evaluation_interval: 10m\n",
+			want:     map[ruleGroup]int64{{folderUID: "f", name: "g"}: 600},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			writeTestDeployerConfig(t, fmt.Sprintf(header, tt.defaults)+"configurations:\n"+tt.configs)
+			d := NewDeployer()
+			assert.NoError(t, d.LoadConfig(context.Background()))
+			assert.Equal(t, tt.want, d.config.groupsIntervals)
+		})
+	}
+
+	t.Run("an invalid evaluation_interval is rejected", func(t *testing.T) {
+		writeTestDeployerConfig(t, fmt.Sprintf(header, "")+
+			"configurations:\n  - name: a\n    integration:\n      rule_group: g\n      evaluation_interval: soon\n")
+		d := NewDeployer()
+		assert.ErrorContains(t, d.LoadConfig(context.Background()), "error parsing evaluation interval soon")
 	})
 }
 

@@ -787,6 +787,19 @@ func (i *Integrator) ConvertToAlert(rule *model.ProvisionedAlertRule, queries []
 		fmt.Printf("Warning: %s\n", warning)
 	}
 
+	evaluationInterval := shared.EvaluationInterval(cfg.Integration, i.config.Defaults.Integration)
+	intervalDuration, err := shared.ParseDuration(evaluationInterval)
+	if err != nil {
+		return fmt.Errorf("error parsing evaluation interval: %v", err)
+	}
+	if intervalDuration <= 0 {
+		return fmt.Errorf("evaluation interval must be greater than zero, got %s", evaluationInterval)
+	}
+	// Evaluating less often than the query window covers leaves gaps in which events are never queried
+	if intervalDuration > duration {
+		fmt.Printf("Warning: the evaluation interval %s is longer than the time window %s; events between evaluations are never queried\n", evaluationInterval, timewindow)
+	}
+
 	lookback := shared.GetConfigValue(cfg.Integration.Lookback, i.config.Defaults.Integration.Lookback, "0s")
 	lookbackDuration, err := shared.ParseDuration(lookback)
 	if err != nil {

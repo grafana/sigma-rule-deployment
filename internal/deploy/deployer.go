@@ -571,22 +571,16 @@ func (d *Deployer) LoadConfig(_ context.Context) error {
 		}
 	}
 
-	// Extract the groups intervals from the conversion config
-	defaultInterval := "5m"
-	if configYAML.Defaults.Integration.TimeWindow != "" {
-		defaultInterval = configYAML.Defaults.Integration.TimeWindow
-	}
+	// Extract the groups intervals from the conversion config (evaluation_interval, else time_window)
 	seenFolderOrgPairs := map[folderOrg]bool{d.config.folderOrgPairs[0]: true}
 	d.config.endpointPairs = make(map[string][]folderOrg)
 	for _, config := range configYAML.Configurations {
-		interval := defaultInterval
-		if config.Integration.TimeWindow != "" {
-			interval = config.Integration.TimeWindow
-		}
+		// Must match the evaluation interval resolved at integration time
+		interval := shared.EvaluationInterval(config.Integration, configYAML.Defaults.Integration)
 		intervalDuration, err := shared.ParseDuration(interval)
 		log.Printf("Interval duration from %s: %d", shared.SanitizeForLog(interval), int64(intervalDuration.Seconds())) //nolint:gosec // G706: interval sanitized with shared.SanitizeForLog before logging
 		if err != nil || int64(intervalDuration.Seconds()) <= 0 {
-			return fmt.Errorf("error parsing time window %s: %v", interval, err)
+			return fmt.Errorf("error parsing evaluation interval %s: %v", interval, err)
 		}
 		// This fallback chain, and the folderUID/orgID ones below, must match the ones used
 		// to build the alert itself at integration time (internal/integrate/integrator.go),
@@ -601,7 +595,7 @@ func (d *Deployer) LoadConfig(_ context.Context) error {
 			d.config.groupsIntervals[group] = int64(intervalDuration.Seconds())
 			log.Printf("Setting interval for rule group %s in folder %s to %d", shared.SanitizeForLog(groupName), shared.SanitizeForLog(folderUID), d.config.groupsIntervals[group]) //nolint:gosec // G706: group name and folder sanitized with shared.SanitizeForLog before logging
 		} else if d.config.groupsIntervals[group] != int64(intervalDuration.Seconds()) {
-			return fmt.Errorf("time window for rule group %s in folder %s is different between conversion configs", groupName, folderUID)
+			return fmt.Errorf("evaluation interval for rule group %s in folder %s is different between conversion configs", groupName, folderUID)
 		}
 
 		orgID := shared.GetConfigValueInt64(config.Integration.OrgID, configYAML.Defaults.Integration.OrgID)

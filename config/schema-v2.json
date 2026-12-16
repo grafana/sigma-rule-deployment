@@ -325,12 +325,21 @@
                 },
                 "time_window": {
                     "$ref": "#/$defs/timeWindow",
-                    "description": "Query lookback window and rule group evaluation interval; defaults to 5m when unset",
+                    "description": "How far back each query looks; defaults to 5m when unset. Also the rule group evaluation interval unless evaluation_interval is set",
                     "examples": [
                         "5m",
                         "1h",
                         "6h",
                         "30m"
+                    ]
+                },
+                "evaluation_interval": {
+                    "$ref": "#/$defs/timeWindow",
+                    "description": "How often the rule group is evaluated. Defaults to time_window when unset, here and in defaults. Set it to evaluate more or less often than the query window covers",
+                    "examples": [
+                        "1m",
+                        "5m",
+                        "1h"
                     ]
                 },
                 "lookback": {
