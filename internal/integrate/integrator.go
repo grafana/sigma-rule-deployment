@@ -792,8 +792,9 @@ func (i *Integrator) ConvertToAlert(rule *model.ProvisionedAlertRule, queries []
 	if err != nil {
 		return fmt.Errorf("error parsing evaluation interval: %v", err)
 	}
-	if intervalDuration <= 0 {
-		return fmt.Errorf("evaluation interval must be greater than zero, got %s", evaluationInterval)
+	// The deploy stage sets the group interval in whole seconds, so reject anything it would round down to zero
+	if intervalDuration < time.Second {
+		return fmt.Errorf("evaluation interval must be at least 1s, got %s", evaluationInterval)
 	}
 	// Evaluating less often than the query window covers leaves gaps in which events are never queried
 	if intervalDuration > duration {
