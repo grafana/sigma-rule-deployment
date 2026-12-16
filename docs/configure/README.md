@@ -82,7 +82,9 @@ configurations:
         Team: identity
 ```
 
-Query testing errors are reported without failing the integration, because `continue_on_query_testing_errors` defaults to `true`. Set `continue_on_query_testing_errors: false` in `defaults.integration` to make them fail it, or in a configuration to override the default for that configuration only.
+Errors from running queries are reported without failing the integration because `continue_on_query_testing_errors` defaults to `true`. Set `continue_on_query_testing_errors: false` in `defaults.integration` to make those errors fail the integration, or set it in a configuration's `integration` block to override the default for that configuration.
+
+When query testing is enabled and a conversion contains queries, the integration fails if there is no effective `grafana_instance`, even with `continue_on_query_testing_errors: true`. Set `grafana_instance` in the configuration's `deployment` block or in `defaults.deployment`.
 
 ## Validate the file
 
