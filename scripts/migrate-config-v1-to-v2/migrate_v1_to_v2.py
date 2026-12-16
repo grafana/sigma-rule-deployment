@@ -30,16 +30,14 @@ _INTEGRATION_FIELDS_FROM_CONVERSION = {
 def _migrate_unsupported(block: dict) -> dict:
     """Replace the v1 skip_unsupported/fail_unsupported booleans with the v2 unsupported setting.
 
-    v1 passed --skip-unsupported when skip_unsupported was true (the default) and only
-    --fail-unsupported when skip_unsupported was false, so skip_unsupported decides alone.
+    An omitted skip_unsupported inherits the configured default, which is skip
+    when unspecified. fail_unsupported alone does not override that inheritance.
     """
     block = dict(block)
     skip = block.pop("skip_unsupported", None)
-    fail = block.pop("fail_unsupported", None)
+    block.pop("fail_unsupported", None)
     if skip is not None:
         block["unsupported"] = "skip" if skip else "fail"
-    elif fail:
-        block["unsupported"] = "skip"
     return block
 
 
