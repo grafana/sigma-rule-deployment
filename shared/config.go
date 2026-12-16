@@ -30,3 +30,14 @@ func LoadConfigFromFile(configPath string) (model.Configuration, error) {
 
 	return config, nil
 }
+
+// EvaluationInterval returns how often a configuration's rule group is evaluated. An explicit
+// evaluation_interval (in the configuration, then in defaults) wins. When none is set, the interval
+// follows time_window with the same precedence, then falls back to 5m. This keeps configurations
+// that only set time_window evaluating at the same frequency as their query window.
+func EvaluationInterval(cfg, defaults model.IntegrationConfig) string {
+	if interval := GetConfigValue(cfg.EvaluationInterval, defaults.EvaluationInterval, ""); interval != "" {
+		return interval
+	}
+	return GetConfigValue(cfg.TimeWindow, defaults.TimeWindow, "5m")
+}

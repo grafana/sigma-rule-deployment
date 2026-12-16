@@ -110,7 +110,11 @@ def test_every_conversion_setting_is_accepted() -> None:
 def test_durations_accepted_by_go_are_valid(duration: str) -> None:
     config = with_changes(
         defaults={
-            "integration": {"time_window": duration, "lookback": duration},
+            "integration": {
+                "time_window": duration,
+                "evaluation_interval": duration,
+                "lookback": duration,
+            },
             "deployment": {"timeout": duration},
         }
     )
@@ -121,6 +125,7 @@ def test_durations_accepted_by_go_are_valid(duration: str) -> None:
 def test_durations_rejected_by_go_are_invalid(duration: str) -> None:
     for setting in (
         {"integration": {"time_window": duration}},
+        {"integration": {"evaluation_interval": duration}},
         {"integration": {"lookback": duration}},
         {"deployment": {"timeout": duration}},
     ):

@@ -239,6 +239,80 @@ func TestConvertToAlert(t *testing.T) {
 			wantError:     false,
 		},
 		{
+			name:    "evaluation interval does not change the query time window",
+			queries: []string{"DO MY QUERY"},
+			titles:  "Alert Rule with evaluation interval",
+			rule:    &model.ProvisionedAlertRule{UID: "9d3e4f10"},
+			convConfig: model.NamedConfigBlock{
+				Name: "conv",
+				ConfigBlock: model.ConfigBlock{
+					Conversion:  model.ConversionConfig{Target: "generic"},
+					Integration: model.IntegrationConfig{DataSource: "generic_uid", RuleGroup: "Every 1 Minute", TimeWindow: "30m", EvaluationInterval: "1m"},
+				},
+			},
+			wantQueryText: `"DO MY QUERY"`,
+			wantDuration:  model.Duration(30 * time.Minute),
+			wantError:     false,
+		},
+		{
+			name:    "evaluation interval longer than the time window is allowed",
+			queries: []string{"DO MY QUERY"},
+			titles:  "Alert Rule with sparse evaluation",
+			rule:    &model.ProvisionedAlertRule{UID: "9d3e4f11"},
+			convConfig: model.NamedConfigBlock{
+				Name: "conv",
+				ConfigBlock: model.ConfigBlock{
+					Conversion:  model.ConversionConfig{Target: "generic"},
+					Integration: model.IntegrationConfig{DataSource: "generic_uid", RuleGroup: "Every 1 Hour", TimeWindow: "5m", EvaluationInterval: "1h"},
+				},
+			},
+			wantQueryText: `"DO MY QUERY"`,
+			wantDuration:  model.Duration(5 * time.Minute),
+			wantError:     false,
+		},
+		{
+			name:    "invalid evaluation interval",
+			queries: []string{"DO MY QUERY"},
+			titles:  "Alert Rule with bad interval",
+			rule:    &model.ProvisionedAlertRule{UID: "9d3e4f12"},
+			convConfig: model.NamedConfigBlock{
+				Name: "conv",
+				ConfigBlock: model.ConfigBlock{
+					Conversion:  model.ConversionConfig{Target: "generic"},
+					Integration: model.IntegrationConfig{DataSource: "generic_uid", RuleGroup: "g", EvaluationInterval: "soon"},
+				},
+			},
+			wantError: true,
+		},
+		{
+			name:    "sub-second evaluation interval",
+			queries: []string{"DO MY QUERY"},
+			titles:  "Alert Rule with sub-second interval",
+			rule:    &model.ProvisionedAlertRule{UID: "9d3e4f14"},
+			convConfig: model.NamedConfigBlock{
+				Name: "conv",
+				ConfigBlock: model.ConfigBlock{
+					Conversion:  model.ConversionConfig{Target: "generic"},
+					Integration: model.IntegrationConfig{DataSource: "generic_uid", RuleGroup: "g", EvaluationInterval: "500ms"},
+				},
+			},
+			wantError: true,
+		},
+		{
+			name:    "zero evaluation interval",
+			queries: []string{"DO MY QUERY"},
+			titles:  "Alert Rule with zero interval",
+			rule:    &model.ProvisionedAlertRule{UID: "9d3e4f13"},
+			convConfig: model.NamedConfigBlock{
+				Name: "conv",
+				ConfigBlock: model.ConfigBlock{
+					Conversion:  model.ConversionConfig{Target: "generic"},
+					Integration: model.IntegrationConfig{DataSource: "generic_uid", RuleGroup: "g", EvaluationInterval: "0s"},
+				},
+			},
+			wantError: true,
+		},
+		{
 			name:    "valid query with lookback",
 			queries: []string{"{job=`.+`} | json | test=`true`"},
 			titles:  "Alert Rule with Lookback",
@@ -3398,6 +3472,59 @@ func TestLoadConfigQueryTimeWindow(t *testing.T) {
 			// The per-configuration from/to still takes precedence over the override
 			assert.Equal(t, "now-24h", i.config.Configurations[0].Integration.From)
 			assert.Equal(t, "now-1h", i.config.Configurations[0].Integration.To)
+		})
+	}
+}
+
+// captureStdout returns everything fn writes to os.Stdout.
+func captureStdout(t *testing.T, fn func()) string {
+	t.Helper()
+	orig := os.Stdout
+	r, w, err := os.Pipe()
+	require.NoError(t, err)
+	os.Stdout = w
+	defer func() { os.Stdout = orig }()
+
+	fn()
+	require.NoError(t, w.Close())
+	out, err := io.ReadAll(r)
+	require.NoError(t, err)
+	return string(out)
+}
+
+func TestConvertToAlertWarnsWhenEvaluationIntervalExceedsTimeWindow(t *testing.T) {
+	const warning = "is longer than the time window"
+	tests := []struct {
+		name        string
+		timeWindow  string
+		interval    string
+		wantWarning bool
+	}{
+		{"interval longer than window warns", "5m", "1h", true},
+		{"interval equal to window does not warn", "5m", "5m", false},
+		{"interval shorter than window does not warn", "30m", "1m", false},
+		{"unset interval follows the window and does not warn", "30m", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := model.NamedConfigBlock{
+				Name: "conv",
+				ConfigBlock: model.ConfigBlock{
+					Conversion:  model.ConversionConfig{Target: "generic"},
+					Integration: model.IntegrationConfig{DataSource: "generic_uid", RuleGroup: "g", TimeWindow: tt.timeWindow, EvaluationInterval: tt.interval},
+				},
+			}
+			var err error
+			out := captureStdout(t, func() {
+				err = NewIntegrator().ConvertToAlert(&model.ProvisionedAlertRule{UID: "9d3e4f20"}, []string{"DO MY QUERY"}, "Alert", cfg, "conv.json", "alert.json", model.ConversionOutput{})
+			})
+			require.NoError(t, err)
+			if tt.wantWarning {
+				assert.Contains(t, out, warning)
+				assert.Contains(t, out, tt.interval)
+			} else {
+				assert.NotContains(t, out, warning)
+			}
 		})
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/grafana/sigma-rule-deployment/internal/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -123,4 +124,25 @@ configurations:
 	assert.Empty(t, *cfg.Configurations[1].Integration.ContactPoint)
 
 	assert.Nil(t, cfg.Configurations[2].Integration.ContactPoint)
+}
+
+func TestEvaluationInterval(t *testing.T) {
+	tests := []struct {
+		name     string
+		cfg      model.IntegrationConfig
+		defaults model.IntegrationConfig
+		want     string
+	}{
+		{"nothing set", model.IntegrationConfig{}, model.IntegrationConfig{}, "5m"},
+		{"default time_window", model.IntegrationConfig{}, model.IntegrationConfig{TimeWindow: "1h"}, "1h"},
+		{"configuration time_window beats default time_window", model.IntegrationConfig{TimeWindow: "30m"}, model.IntegrationConfig{TimeWindow: "1h"}, "30m"},
+		{"evaluation_interval beats time_window", model.IntegrationConfig{TimeWindow: "30m", EvaluationInterval: "5m"}, model.IntegrationConfig{}, "5m"},
+		{"default evaluation_interval beats configuration time_window", model.IntegrationConfig{TimeWindow: "30m"}, model.IntegrationConfig{EvaluationInterval: "1m"}, "1m"},
+		{"configuration evaluation_interval beats default", model.IntegrationConfig{EvaluationInterval: "10m"}, model.IntegrationConfig{EvaluationInterval: "1m"}, "10m"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, EvaluationInterval(tt.cfg, tt.defaults))
+		})
+	}
 }
